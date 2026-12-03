@@ -81,6 +81,7 @@ import io
 import json
 import os
 import re
+import shutil
 import sys
 import time
 import wave
@@ -132,6 +133,18 @@ EXIT_QUOTA = 75
 
 class QuotaExhausted(RuntimeError):
     """Daily Gemini quota hit mid-run; the run is resumable via the cache."""
+
+
+# Prepaid credits used up (HTTP 402 "prepayment credits are depleted",
+# first seen 2026-12-03): resumable from the cache like the quota abort,
+# and the half-read chapter is packaged the same way, but it does not
+# recover by itself (the owner must top up), so wrappers get their own
+# exit code and can say so.
+EXIT_CREDITS = 76
+
+
+class CreditsDepleted(QuotaExhausted):
+    """Gemini prepaid credits depleted (402); resumable after a top-up."""
 
 
 def load_env():
@@ -315,6 +328,19 @@ def _is_daily_quota(exc):
     return "429" in s and "perday" in s
 
 
+def _is_credits_depleted(exc):
+    """True when the API refused the request because the project's
+    prepaid credits are used up (HTTP 402). Retrying never helps."""
+    s = str(exc)
+    return "Gemini API error 402" in s or "prepayment credits" in s.lower()
+
+
+CREDITS_MESSAGE = (
+    "Gemini prepaid credits are depleted (HTTP 402): top up in AI Studio "
+    "(https://ai.studio/projects). Lines already synthesized are cached; "
+    "re-run after the top-up to resume without re-spending anything.")
+
+
 def _quota_abort_message(exc):
     """One-line resumable-abort message, with the API's own retry hint."""
     m = re.search(r"retry in ([\dhms.]+)", str(exc))
@@ -351,6 +377,8 @@ async def _request_with_quota_retries(request, max_retries=5):
         try:
             return await request()
         except Exception as e:
+            if _is_credits_depleted(e):
+                raise CreditsDepleted(CREDITS_MESSAGE) from e
             if _is_daily_quota(e):
                 raise QuotaExhausted(_quota_abort_message(e)) from e
             code = _transient_code(e)
@@ -1056,10 +1084,60 @@ async def process_chapter(client, args, idx, work_dir, eng,
         mode = (f"auto-sized, {batch_count} requests planned "
                 f"(soft length, cap {args.max_request_chars} chars)")
     else:
-        batches = None
+        batches, mode = None, None
+    # Label by position in the selection, not the EPUB spine index:
+    # --chapter 3,4,5 is "the first three chapters", so the listener
+    # sees Capitolo 1..3, not the spine numbers 4..6.
+    pos = idx if position is None else position
+    title = f"Capitolo {pos + 1}"
+
+    seg_files = []
+    try:
+        await _synth_chapter_lines(eng, args, segments, batches, mode,
+                                   para_ends, cache_dir, seg_files)
+    except QuotaExhausted:
+        # Budget, daily quota or credits ran out mid-chapter: keep what
+        # was read as a partial chapter, so the growing EPUB carries it
+        # until the chapter completes (owner request 2026-12-03).
+        save_partial_chapter(args, ch_dir, ch_id, idx, title, segments,
+                             seg_files, para_ends)
+        raise
+
+    wav_bytes, offsets = chapter_audio(args, segments, seg_files, para_ends)
+    (ch_dir / "audio.wav").write_bytes(wav_bytes)
+    audio = to_mp3(wav_bytes)
+    duration = offsets[-1][1] if offsets else 0.0
+    print(f"  audio: {duration:.1f}s ({clock_value(duration)})", flush=True)
+
+    xhtml = chapter_xhtml(title, segments)
+    smil = chapter_smil(ch_id, offsets)
+    # Persist the packaged pieces (owner decision, 2026-10-09): a
+    # --growing run rebuilds the single output EPUB from these
+    # artifacts, so completed chapters are never re-synthesized and the
+    # book lives in one file that grows day by day.
+    (ch_dir / f"{ch_id}.xhtml").write_text(xhtml)
+    (ch_dir / f"{ch_id}.smil").write_text(smil)
+    (ch_dir / "audio.mp3").write_bytes(audio)
+    (ch_dir / "chapter.json").write_text(json.dumps(
+        {"idx": idx, "duration": duration}))
+    shutil.rmtree(ch_dir / PARTIAL_DIR, ignore_errors=True)
+    return {
+        "ch_id": ch_id,
+        "title": title,
+        "xhtml": xhtml,
+        "smil": smil,
+        "audio": audio,
+        "duration": duration,
+    }
+
+
+async def _synth_chapter_lines(eng, args, segments, batches, mode,
+                               para_ends, cache_dir, seg_files):
+    """Synthesize a chapter's lines in order, appending each finished
+    line's WAV path to seg_files as it goes (so the caller still has
+    the lines read so far when a quota abort interrupts the chapter)."""
     if batches is not None:
         print(f"  synthesizing with Gemini (batched, {mode})...", flush=True)
-        seg_files = []
         first = 0
         for bi, b in enumerate(batches):
             turns = [(voice, text_line)
@@ -1077,12 +1155,16 @@ async def process_chapter(client, args, idx, work_dir, eng,
             first += len(b)
     else:
         print("  synthesizing with Gemini (box method)...", flush=True)
-        seg_files = []
         for i, (s, _g, text_line, voice, _vn) in enumerate(segments):
             path = await synth_line(eng, voice, text_line, cache_dir, args.pace)
             seg_files.append(path)
             print(f"    line {i:03d} [{s or 'narr'} -> {voice}] done", flush=True)
 
+
+def chapter_audio(args, segments, seg_files, para_ends):
+    """Stitch a chapter's line WAVs with the right pauses; returns
+    (wav_bytes, offsets). segments, seg_files and para_ends cover the
+    same lines (all of them, or the first N of a partial chapter)."""
     # Loyal mode (owner decision, 2026-10-10): the silence between
     # segments follows the punctuation at the split — period = longer
     # break, plain comma = very brief, comma + capital = the author's
@@ -1092,36 +1174,81 @@ async def process_chapter(client, args, idx, work_dir, eng,
         gaps = boundary_gaps(segments, args.gap_ms)
     else:
         gaps = request_gaps(seg_files, segments, para_ends, args.gap_ms)
-    wav_bytes, offsets = stitch(seg_files, gaps)
-    (ch_dir / "audio.wav").write_bytes(wav_bytes)
-    audio = to_mp3(wav_bytes)
-    duration = offsets[-1][1] if offsets else 0.0
-    print(f"  audio: {duration:.1f}s ({clock_value(duration)})", flush=True)
+    return stitch(seg_files, gaps)
 
-    # Label by position in the selection, not the EPUB spine index:
-    # --chapter 3,4,5 is "the first three chapters", so the listener
-    # sees Capitolo 1..3, not the spine numbers 4..6.
-    pos = idx if position is None else position
-    title = f"Capitolo {pos + 1}"
-    xhtml = chapter_xhtml(title, segments)
-    smil = chapter_smil(ch_id, offsets)
-    # Persist the packaged pieces (owner decision, 2026-10-09): a
-    # --growing run rebuilds the single output EPUB from these
-    # artifacts, so completed chapters are never re-synthesized and the
-    # book lives in one file that grows day by day.
-    (ch_dir / f"{ch_id}.xhtml").write_text(xhtml)
-    (ch_dir / f"{ch_id}.smil").write_text(smil)
-    (ch_dir / "audio.mp3").write_bytes(audio)
-    (ch_dir / "chapter.json").write_text(json.dumps(
-        {"idx": idx, "duration": duration}))
+
+# A chapter interrupted mid-way keeps the lines read so far here, inside
+# its chapter dir: not a completed chapter (no chapter.json), so the
+# next run resumes it, but --growing packages it after the completed
+# ones. Removed when the chapter completes.
+PARTIAL_DIR = "partial"
+
+
+def save_partial_chapter(args, ch_dir, ch_id, idx, title, segments,
+                         seg_files, para_ends):
+    """Persist the first len(seg_files) lines of an interrupted chapter
+    as a partial artifact set. Never raises: the quota abort that
+    called it must still reach the caller."""
+    n = len(seg_files)
+    if not n:
+        return
+    try:
+        part = list(segments[:n])
+        wav_bytes, offsets = chapter_audio(
+            args, part, seg_files,
+            para_ends[:n] if para_ends is not None else None)
+        duration = offsets[-1][1] if offsets else 0.0
+        dest = ch_dir / PARTIAL_DIR
+        dest.mkdir(parents=True, exist_ok=True)
+        (dest / "chapter.json").unlink(missing_ok=True)
+        (dest / f"{ch_id}.xhtml").write_text(chapter_xhtml(title, part))
+        (dest / f"{ch_id}.smil").write_text(chapter_smil(ch_id, offsets))
+        (dest / "audio.mp3").write_bytes(to_mp3(wav_bytes))
+        # Metadata last: its presence marks a complete partial set.
+        (dest / "chapter.json").write_text(json.dumps(
+            {"idx": idx, "duration": duration, "lines": n,
+             "of": len(segments)}))
+        print(f"  partial chapter kept: {n} of {len(segments)} lines, "
+              f"{clock_value(duration)}", flush=True)
+    except Exception as e:  # noqa: BLE001 - must not mask the abort
+        print(f"  partial chapter not kept: {e}", flush=True)
+
+
+def _chapter_artifacts(ch_dir, ch_id):
+    """The packaged pieces in ch_dir (a chapter dir or its partial dir),
+    or None unless xhtml, smil, mp3 and metadata are all present."""
+    meta_file = ch_dir / "chapter.json"
+    xhtml_file = ch_dir / f"{ch_id}.xhtml"
+    smil_file = ch_dir / f"{ch_id}.smil"
+    audio_file = ch_dir / "audio.mp3"
+    if not all(p.is_file()
+               for p in (meta_file, xhtml_file, smil_file, audio_file)):
+        return None
+    meta = json.loads(meta_file.read_text())
     return {
         "ch_id": ch_id,
-        "title": title,
-        "xhtml": xhtml,
-        "smil": smil,
-        "audio": audio,
-        "duration": duration,
+        "idx": int(meta["idx"]),
+        "duration": float(meta["duration"]),
+        "lines": meta.get("lines"),
+        "of": meta.get("of"),
+        "xhtml": xhtml_file.read_text(),
+        "smil": smil_file.read_text(),
+        "audio": audio_file.read_bytes(),
     }
+
+
+def partial_chapter(work_dir, done):
+    """The interrupted chapter right after the completed ones (done, as
+    completed_chapters returns them), or None. Partials of any other
+    chapter are stale and ignored."""
+    want = max(c["idx"] for c in done) + 1 if done else None
+    for ch_dir in sorted(work_dir.glob("ch*")):
+        if (ch_dir / "chapter.json").is_file():
+            continue
+        art = _chapter_artifacts(ch_dir / PARTIAL_DIR, ch_dir.name)
+        if art and (want is None or art["idx"] == want):
+            return art
+    return None
 
 
 def completed_chapters(work_dir):
@@ -1133,24 +1260,9 @@ def completed_chapters(work_dir):
     """
     out = []
     for ch_dir in sorted(work_dir.glob("ch*")):
-        ch_id = ch_dir.name
-        meta_file = ch_dir / "chapter.json"
-        if not meta_file.is_file():
-            continue
-        xhtml_file = ch_dir / f"{ch_id}.xhtml"
-        smil_file = ch_dir / f"{ch_id}.smil"
-        audio_file = ch_dir / "audio.mp3"
-        if not all(p.is_file() for p in (xhtml_file, smil_file, audio_file)):
-            continue
-        meta = json.loads(meta_file.read_text())
-        out.append({
-            "ch_id": ch_id,
-            "idx": int(meta["idx"]),
-            "duration": float(meta["duration"]),
-            "xhtml": xhtml_file.read_text(),
-            "smil": smil_file.read_text(),
-            "audio": audio_file.read_bytes(),
-        })
+        art = _chapter_artifacts(ch_dir, ch_dir.name)
+        if art:
+            out.append(art)
     return sorted(out, key=lambda c: c["idx"])
 
 
@@ -1167,13 +1279,15 @@ def run_generation(run, on_finish=None, on_quota=None):
     try:
         asyncio.run(run())
     except QuotaExhausted as e:
-        print(f"\nQUOTA EXHAUSTED (resumable, exit code {EXIT_QUOTA}): {e}",
-              flush=True)
-        print("Re-run after the quota reset to resume; "
-              "cached lines are not re-spent.", flush=True)
+        credits = isinstance(e, CreditsDepleted)
+        code = EXIT_CREDITS if credits else EXIT_QUOTA
+        label = "CREDITS DEPLETED" if credits else "QUOTA EXHAUSTED"
+        print(f"\n{label} (resumable, exit code {code}): {e}", flush=True)
+        print("Re-run after the " + ("top-up" if credits else "quota reset")
+              + " to resume; cached lines are not re-spent.", flush=True)
         if on_quota:
             on_quota()
-        sys.exit(EXIT_QUOTA)
+        sys.exit(code)
     finally:
         if on_finish:
             on_finish()
@@ -1380,6 +1494,12 @@ def main():
         re-synthesized."""
         if args.growing:
             done = completed_chapters(work_dir)
+            part = partial_chapter(work_dir, done)
+            if part:
+                print(f"  growing: chapter {part['idx']} is half-read "
+                      f"({part['lines']} of {part['of']} lines), "
+                      "packaged after the completed ones", flush=True)
+                done = done + [part]
             if not done:
                 print("  growing: no completed chapters in the work dir",
                       flush=True)
@@ -1412,7 +1532,8 @@ def main():
             print("ERROR: --package-only rebuilds the output from the "
                   "work dir's persisted artifacts; it needs --growing")
             sys.exit(1)
-        if not completed_chapters(work_dir):
+        if not (completed_chapters(work_dir)
+                or partial_chapter(work_dir, [])):
             print(f"ERROR: no completed chapters in {work_dir}")
             sys.exit(1)
         package_epub()
@@ -1529,8 +1650,9 @@ def main():
         watcher shares the partial to calibre-web/Nextcloud. With
         --growing this is the whole book so far: the partial IS the
         growing file with every completed chapter."""
-        if not chapter_ids and not (args.growing
-                                    and completed_chapters(work_dir)):
+        if not chapter_ids and not (
+                args.growing and (completed_chapters(work_dir)
+                                  or partial_chapter(work_dir, []))):
             print("  partial: no completed chapters, nothing to package",
                   flush=True)
             return

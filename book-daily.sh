@@ -25,6 +25,10 @@
 # book complete); non-zero = a real failure (cron mails it /
 # check the log). Gemini's resumable quota abort (exit 75 from the engine)
 # is a SUCCESS here: the budget did its job for today.
+# Exit 76 (2026-12-03): the Gemini prepaid credits are used up (HTTP
+# 402). The day's reading is still packaged (with the half-read chapter,
+# like a budget stop), then the script exits 76 so the caller can share
+# the build AND tell the owner to top up; the next run resumes.
 set -u
 cd "$(dirname "$0")"
 
@@ -143,6 +147,12 @@ while [ "$next" -le "$LAST_CH" ] && [ "$remaining" -ge "$MIN_USEFUL" ]; do
     # carries everything read so far. A spent budget is a good day.
     echo "budget reached mid-chapter $next (resumable); continuing tomorrow" | tee -a "$LOG"
     break
+  elif [ "$rc" -eq 76 ]; then
+    # Prepaid credits used up: resumable like the budget stop (the
+    # engine packaged what was read), but it needs the owner.
+    echo "Gemini credits depleted mid-chapter $next (resumable after a top-up)" | tee -a "$LOG"
+    credits_out=1
+    break
   elif [ "$rc" -ne 0 ]; then
     echo "chapter $next FAILED (exit $rc); see $LOG" | tee -a "$LOG"
     exit "$rc"
@@ -171,3 +181,7 @@ if [ -d "$(dirname "$FLAGS")" ] && [ -f "$OUT" ]; then
   echo "publish flag dropped: $FLAGS"
 fi
 echo "growing EPUB: $OUT ($(date -u '+%H:%M UTC'))"
+if [ -n "${credits_out:-}" ]; then
+  echo "CREDITS DEPLETED: top up the Gemini prepaid credits in AI Studio (https://ai.studio/projects); the next run resumes"
+  exit 76
+fi

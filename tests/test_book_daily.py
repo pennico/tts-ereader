@@ -109,3 +109,34 @@ def test_prep_llm_defaults_to_claude_and_is_overridable():
     assert _config()["PREP_LLM"] == "claude-sonnet-5-5"
     assert _config(PREP_LLM="mistral-large-latest")["PREP_LLM"] == \
         "mistral-large-latest"
+
+
+def _fake_repo(tmp_path, engine_rc):
+    """A copy of book-daily.sh next to a stub engine that exits rc."""
+    shutil.copy(SCRIPT, tmp_path / "book-daily.sh")
+    (tmp_path / "gemini_readaloud.py").write_text(
+        "# --batch-chars --prepare-mode\n"
+        "import sys\n"
+        f"sys.exit({engine_rc})\n")
+    (tmp_path / "shared").mkdir()
+    (tmp_path / "shared" / "__init__.py").write_text("")
+    (tmp_path / "shared" / "quota_ledger.py").write_text(
+        "def day_totals(ledger, model=None):\n    return {'requests': 0}\n")
+    (tmp_path / "book.epub").write_bytes(b"")
+    return tmp_path / "book-daily.sh"
+
+
+@pytest.mark.parametrize("rc,want", [(75, 0), (76, 76), (1, 1)])
+def test_engine_exit_codes(tmp_path, rc, want):
+    # 75 = budget stop, a good day; 76 = credits used up: the day's
+    # reading is packaged, then exit 76 so the runner shares the build
+    # and tells the owner to top up; anything else fails.
+    script = _fake_repo(tmp_path, rc)
+    base = {k: v for k, v in os.environ.items() if k not in KNOBS}
+    base.update(EPUB="book.epub", LAST_CH="2", BOOK_DAILY_LOG="daily.log")
+    r = subprocess.run(["bash", str(script)], env=base, capture_output=True,
+                       text=True, timeout=20, check=False)
+    assert r.returncode == want, r.stdout + r.stderr
+    if rc == 76:
+        assert "growing EPUB" in r.stdout
+        assert r.stdout.strip().splitlines()[-1].startswith("CREDITS DEPLETED")
