@@ -5,7 +5,8 @@
 # re-synthesized (segment cache), one output file for the whole book.
 #
 # Trigger: run it by hand or from cron, once a day just after the Gemini
-# quota reset (README, "Scheduling"). It is not scheduled anywhere today.
+# quota reset (README, "Scheduling"); the scheduler is yours (e.g. a
+# cron line that also publishes the new build).
 #
 # Usage:
 #   bash book-daily.sh                      # the configured default book
@@ -37,9 +38,9 @@ cd "$(dirname "$0")"
 # footnotes out, one request per paragraph/segment (box method, best
 # quality for authors whose rhythm IS the work, e.g. Saramago).
 APPROACH=${APPROACH:-prepared}
-# The default book is the owner's current daily read (the server's
-# scheduled `run` issue calls this script with no arguments). Its
-# defaults below (chapters 3-21, legacy work dir) apply only to it.
+# The default book is an earlier daily read, kept for the record: a run
+# with no arguments reads it. Its defaults below (chapters 3-21, legacy
+# work dir) apply only to it; other books come with EPUB=... (or $1).
 DEFAULT_EPUB=out/archive/saramago.epub
 EPUB=${1:-${EPUB:-$DEFAULT_EPUB}}
 BOOK=${BOOK:-$(basename "$EPUB" .epub)}

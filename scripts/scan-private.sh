@@ -29,7 +29,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 SELF=scripts/scan-private.sh
 # Written so that this file does not match itself ([-], no literal address): the scanner scans its own file too.
-BUILTIN='192\.168\.[0-9]|(^|[^0-9])10\.[0-9]+\.[0-9]+\.[0-9]+|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.[0-9]+\.[0-9]+|AIza[A-Za-z0-9_-]{10}|gh[pousr]_[A-Za-z0-9]{20}|sk-[A-Za-z0-9-]{20}|-----BEGIN [A-Z ]*PRIVATE KEY|pennico[-]ops'
+BUILTIN='192\.168\.[0-9]|(^|[^0-9])10\.[0-9]+\.[0-9]+\.[0-9]+|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.[0-9]+\.[0-9]+|AIza[A-Za-z0-9_-]{10}|AQ[.]Ab[A-Za-z0-9_-]{30}|gh[pousr]_[A-Za-z0-9]{20}|sk-[A-Za-z0-9-]{20}|-----BEGIN [A-Z ]*PRIVATE KEY|pennico[-]ops'
 
 die() { echo "scan-private: $*" >&2; exit 2; }
 notice() { if [ -n "${GITHUB_ACTIONS:-}" ]; then echo "::notice::$*"; else echo "$*"; fi; }
@@ -54,6 +54,8 @@ if [ "${1:-}" = --self-test ]; then
   [ "$(run "$SELF" "$t/clean")" = 0 ] || { echo "self-test: a clean folder did not pass" >&2; ok=0; }
   [ "$(run "$SELF" "$t/hit")" = 1 ] || { echo "self-test: a planted hit was not found" >&2; ok=0; }
   [ "$(run "$SELF" "$t/bin")" = 1 ] || { echo "self-test: a hit in a binary file was not found" >&2; ok=0; }
+  mkdir "$t/key"; printf 'KEY=AQ.%s\n' "Ab$(printf 'x%.0s' $(seq 1 40))" > "$t/key/d.env"
+  [ "$(run "$SELF" "$t/key")" = 1 ] || { echo "self-test: a newer-format Google API key was not found" >&2; ok=0; }
   [ "$(run "$SELF" "$t/missing")" = 2 ] || { echo "self-test: a missing folder did not error" >&2; ok=0; }
   [ "$(run env PRIVATE_PATTERNS='(' "$SELF" "$t/clean")" = 2 ] || { echo "self-test: a malformed pattern did not error" >&2; ok=0; }
   [ "$(run env PRIVATE_PATTERNS='abc|' "$SELF" "$t/clean")" = 2 ] || { echo "self-test: an empty alternative did not error" >&2; ok=0; }
