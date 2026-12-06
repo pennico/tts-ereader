@@ -31,26 +31,44 @@ the real errors; only those are re-read.
 
 ## The rules, and why they are strict
 
-Measured on chapter 3 of a Gemini reading (2026-12-06), the syllable that
-should be stressed is the longest one 77 % of the time, the highest 65 %, the
-loudest 62 %: in running speech many words carry little stress, and Italian
-pitch peaks often fall just after the stressed syllable. Flagging every
-disagreement would flag a third of all words. So a word is a suspect only if:
+Calibrated on chapter 3 of the Gemini *Lucidità* reading (2026-12-06), where
+almost every word is read right, so every flag is a potential false alarm:
 
-- another syllable's vowel is at least 35 % longer than the expected one, **and**
-  at least 1.5 semitones higher or 2 dB louder, **and** not clearly weaker
-  (more than 1 st / 1 dB) on the other cue;
-- the word-final syllable is never the "winner" (it is lengthened before
-  pauses and its end is not measurable); this keeps the common Italian TTS
-  error, a swap between the third- and second-last syllable;
-- vowels that run straight into another vowel (*pa-e-se*) are skipped: the
-  aligner cannot place that boundary;
-- pitch values more than 6 semitones outside the voice's usual range are
-  treated as tracker errors.
+- **Only neighbours compete.** The expected stressed syllable is compared with
+  the syllable before and after it; the TTS error to catch is a shift by one
+  (*sìndaco* → *sindàco*). Further away, secondary stress (*esplìcitaménte*)
+  and the lift at the start of a phrase are normal. The word-final syllable
+  never "wins": it is lengthened before pauses.
+- **No pitch.** Italian sentence melody often peaks on the syllable *before*
+  the stress and falls onto it (H+L*); on correct readings pitch pointed the
+  wrong way so often that it is shown in the report but not counted.
+- **Duration first, loudness half.** Vowel duration (letter-aligned) and peak
+  loudness, each divided by its spread over the chapter, weights 1 and 0.5.
+  On neighbour pairs the expected syllable wins 81 % of the time.
+- **Durations only between alike syllables**: both open or both closed, with
+  the same number of vowel letters. A stressed vowel before a double consonant
+  is short (*sa-rèb-be-ro*), and a diphthong or silent *i* (*pia*, *glie*)
+  looks long.
+- Vowels running straight into another vowel (*pa-e-se*) are skipped (the
+  aligner cannot place that boundary), as are words the aligner found poorly.
 
-A word that is a suspect in at least half of at least 3 readings is listed as
-systematic and ranked first. Joins are compared with the chapter's ordinary
-line breaks (robust z-score, |z| ≥ 3.5 on pitch, loudness, speed or pause).
+A word is a suspect when its score is below -2.5 for every allowed stress:
+about 2 words in a 35-minute chapter. A word whose mean score over at least 3
+readings is below -1 is listed as well ("sounds off in most of its readings").
+The lexicon can be wrong too: Wiktionary gives *et-to-lì-tro*, the standard
+dictionaries *ettòlitro*, which is what Gemini read.
+
+**Words (W):** Whisper's transcript is diffed with the text. Whisper slips on
+short words and double consonants, so a difference is listed only when the
+letter aligner also struggled to find the written text there (score < 0.8), or
+the words really differ; near-spellings the aligner found cleanly are counted,
+not listed.
+
+**Joins (J) and lines (L):** pitch, loudness and speed 3 s either side of each
+join between two TTS requests, and of each whole line, against the chapter's
+other line breaks and lines (robust z ≥ 3.5, with a minimum spread because the
+pipeline inserts fixed pauses). In a book where nearly every line is its own
+request, ordinary line breaks already vary a lot, so L is the more useful one.
 
 ## Setup (Mac)
 
