@@ -27,6 +27,16 @@ web-app-with-known-iOS-limitation trade-off).
   excluded, grouped or named) are the owner's: ask before building.
 - Never invent live-test results; mark anything untested as untested.
 
+## A book in progress
+
+A clone of this repo can be the live code of a running `book-daily.sh`
+book (one chapter batch a night). While a book runs, keep that clone on
+the commit the job was started with, with a clean tree: develop in another
+clone or a worktree. Changes that alter line texts (sentence splitting,
+text preparation, batching) wait until the book is finished: mid-book
+they miss the segment cache of the half-read chapter, so its audio is
+bought again, and the rest of the book splits differently.
+
 ## Hard constraints
 
 - Develop with tiny slices, mocked synthesizers and synthetic EPUB

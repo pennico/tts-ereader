@@ -32,6 +32,27 @@ def test_complete_runs_locked_down_cli(monkeypatch):
     assert "--dangerously-skip-permissions" not in cmd
     assert kw["input"].endswith("testo")
     assert "ANTHROPIC_API_KEY" not in kw["env"]
+    assert "--strict-mcp-config" in cmd
+
+
+def test_complete_passes_no_secrets_to_the_child(monkeypatch):
+    # Intake review C272: the child reads book text, so it must not
+    # inherit the TTS key, a git token or a sync password.
+    seen = []
+    for name in ("GEMINI_API_KEY", "GH_TOKEN", "RCLONE_CONFIG_NC_PASS",
+                 "MISTRAL_API_KEY", "ANTHROPIC_API_KEY"):
+        monkeypatch.setenv(name, "secret")
+    monkeypatch.setenv("HOME", "/home/test")
+    monkeypatch.setenv("LC_ALL", "C.UTF-8")
+    monkeypatch.setattr(claude_cli.subprocess, "run", _fake_run(
+        seen, json.dumps({"result": "ok", "is_error": False})))
+    claude_cli.ClaudeCLIClient().chat.complete(
+        model="claude-sonnet-5-5", messages=[{"role": "user", "content": "x"}])
+    env = seen[0][1]["env"]
+    assert "secret" not in env.values()
+    assert env["HOME"] == "/home/test"
+    assert env["LC_ALL"] == "C.UTF-8"
+    assert "PATH" in env
 
 
 def test_complete_raises_on_error(monkeypatch):

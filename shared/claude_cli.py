@@ -31,6 +31,20 @@ class ClaudeCLIError(RuntimeError):
     pass
 
 
+# The claude child reads book text, so it gets only what it needs to run
+# and to find its login: no API keys or tokens from the caller's
+# environment (a TTS key, a git token, a sync password). Never
+# ANTHROPIC_API_KEY either: the prep bills the subscription, not the API.
+_ENV_KEEP = {"HOME", "PATH", "TZ", "TERM", "LANG", "USER", "LOGNAME",
+             "SHELL", "TMPDIR", "DISABLE_AUTOUPDATER"}
+_ENV_KEEP_PREFIXES = ("LC_", "XDG_")
+
+
+def _child_env(environ):
+    return {k: v for k, v in environ.items()
+            if k in _ENV_KEEP or k.startswith(_ENV_KEEP_PREFIXES)}
+
+
 class _Completions:
     def complete(self, model, messages):
         prompt = "\n\n".join(m["content"] for m in messages
@@ -38,9 +52,8 @@ class _Completions:
         cmd = [CLAUDE_BIN, "-p", "--model", model, "--output-format", "json",
                "--tools", "", "--system-prompt", SYSTEM, "--max-turns", "1",
                "--permission-mode", "dontAsk", "--setting-sources", "",
-               "--no-session-persistence"]
-        env = dict(os.environ)
-        env.pop("ANTHROPIC_API_KEY", None)  # bill the subscription, never the API
+               "--strict-mcp-config", "--no-session-persistence"]
+        env = _child_env(os.environ)
         with tempfile.TemporaryDirectory(prefix="prep-llm-") as cwd:
             try:
                 r = subprocess.run(cmd, input=prompt, capture_output=True,

@@ -1210,7 +1210,7 @@ def save_partial_chapter(args, ch_dir, ch_id, idx, title, segments,
              "of": len(segments)}))
         print(f"  partial chapter kept: {n} of {len(segments)} lines, "
               f"{clock_value(duration)}", flush=True)
-    except Exception as e:  # noqa: BLE001 - must not mask the abort
+    except Exception as e:  # must not mask the abort
         print(f"  partial chapter not kept: {e}", flush=True)
 
 
