@@ -32,7 +32,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from stress import VOWELS, plain  # noqa: E402
+from stress import VOWELS, espeak_stress, plain  # noqa: E402
 
 # thresholds (see README for how they were chosen)
 STRESS_C = 2.5        # combined cue score below -2.5: a neighbour clearly beats the expected syllable
@@ -45,10 +45,35 @@ JOIN_Z = 3.5          # join jump vs ordinary line breaks (robust z)
 MIN_SPREAD = {"st": 0.75, "db": 1.5, "rate": 0.08, "gap": 0.15}
 LINE_Z = 3.5          # a whole line's pitch/loudness/speed vs the chapter's lines (robust z)
 SYSTEMATIC = (3, -1.0)  # a word whose mean score over >= 3 readings is below -1
+VOWEL_WORDS = {"a", "e", "i", "o"}
+LETTER_NAMES = {"a": "a", "bi": "b", "ci": "c", "di": "d", "e": "e", "effe": "f", "gi": "g", "acca": "h",
+                "i": "i", "elle": "l", "emme": "m", "enne": "n", "o": "o", "pi": "p", "cu": "q", "erre": "r",
+                "esse": "s", "ti": "t", "u": "u", "vu": "v", "vi": "v", "zeta": "z", "kappa": "k",
+                "ics": "x", "ipsilon": "y"}
+MAX_WORDS = 10        # word differences listed per chapter (worst aligner score first)
+SHORT_ALIGN_OK = 0.5  # short words (<= 3 letters): Whisper slips often, so only a clear aligner miss counts
 ALIGN_OK = 0.8       # letter-aligner score above which the text was clearly found in the audio
 
 
 # ---------------------------------------------------------------- stress
+
+LONG_ONSETS = ("gn", "gli", "sce", "sci", "z")  # always long consonants in Italian
+
+
+def open_v(S: list[dict], i: int) -> bool:
+    """Syllable i ends in its one vowel and the next consonant is not a long one.
+    Excluded: closed syllables (con-, -tèg-: a stressed vowel there is short),
+    diphthongs and silent i (pia, glie: the "vowel" looks long), the syllable
+    before gn/gl/sc/z (bi-sò-gno: that consonant is long, the syllable closed)
+    and a word-initial bare vowel (è-ra-no: the aligner clips it)."""
+    sy = S[i]["syl"]
+    if sy[-1] not in VOWELS or sum(c in VOWELS for c in sy) != 1:
+        return False
+    if i == 0 and sy[0] in VOWELS:
+        return False
+    nxt = S[i + 1]["syl"] if i + 1 < len(S) else ""
+    return not nxt.startswith(LONG_ONSETS)
+
 
 def stress_suspects(m: dict) -> tuple[list[dict], dict]:
     """Compare the expected stressed syllable with each neighbour on vowel duration
@@ -84,12 +109,9 @@ def stress_suspects(m: dict) -> tuple[list[dict], dict]:
                 # expected stress compares on pitch and loudness only
                 if o < 0 or o >= n - 1 or o in A or o in hiatus or not usable(S[o]):
                     continue
-                # a vowel before a closing consonant is short even when stressed
-                # (sa-rèb-be-ro): compare durations only between syllables of one kind
-                # likewise a diphthong or a silent i (pia, glie) makes a longer "vowel"
-                same_kind = ((S[e]["syl"][-1] in VOWELS) == (S[o]["syl"][-1] in VOWELS)
-                             and sum(c in VOWELS for c in S[e]["syl"]) == sum(c in VOWELS for c in S[o]["syl"]))
-                d = math.log(S[e]["dur"] / S[o]["dur"]) if (e < n - 1 and same_kind) else 0.0
+                # Italian lengthens a stressed vowel only in an open syllable, so
+                # durations compare only between two open, single-vowel syllables
+                d = math.log(S[e]["dur"] / S[o]["dur"]) if (e < n - 1 and open_v(S, e) and open_v(S, o)) else 0.0
                 pairs.append((o, d, S[e]["st"] - S[o]["st"], S[e]["db"] - S[o]["db"]))
             if pairs:
                 per_e.append((e, pairs))
@@ -126,6 +148,22 @@ def stress_suspects(m: dict) -> tuple[list[dict], dict]:
             worst[key] = rec
     return out, {"tested": len(items), "per_word": per_word, "worst": worst,
                  "spread": spread.round(2).tolist()}
+
+
+def drop_disputed(st_s: list[dict], esp=None) -> tuple[list[dict], list[str]]:
+    """Wiktionary is sometimes wrong on inflected forms (registràtori, ettolìtri).
+    When espeak-ng puts the stress on the very syllable the reading stressed, the
+    two sources disagree and the reading may well be right: not listed, counted."""
+    words = [s["w"].lower() for s in st_s if s["src"] == "wiktionary"]
+    esp = espeak_stress(words) if esp is None else esp
+    keep, disputed = [], []
+    for s in st_s:
+        e = esp.get(s["w"].lower()) if s["src"] == "wiktionary" else None
+        if e and e[0] == len(s["syl"]) and e[1] == s["heard"]:
+            disputed.append(s["w"])
+        else:
+            keep.append(s)
+    return keep, disputed
 
 
 # ---------------------------------------------------------------- whisper
@@ -173,7 +211,24 @@ def word_suspects(m: dict) -> tuple[list[dict], int]:
         sc = [x for x in ref_score[max(a0 - (op == "insert"), 0):max(a1, a0 + 1)] if x is not None]
         low = min(sc) if sc else None
         near = difflib.SequenceMatcher(a=ra, b=hb).ratio() >= 0.75 and op == "replace"
-        if low is not None and low >= ALIGN_OK and (near or op == "insert" or len(ra.replace(" ", "")) <= 2):
+        if low is not None and low >= ALIGN_OK and (near or op == "insert" or len(ra.replace(" ", "")) <= 3):
+            whisper_slips += 1
+            continue
+        # spelled-out initials (pi di emme) that Whisper writes as one word (pdm)
+        spelled = [t for t in ref[a0:a1] if t not in VOWEL_WORDS or a1 - a0 <= 1]
+        initials = "".join(LETTER_NAMES.get(t, "?") for t in spelled)
+        hyp_join = hb.replace(" ", "")
+        if op == "replace" and a1 - a0 >= 2 and (hyp_join == initials or hyp_join == "".join(LETTER_NAMES.get(t, "?") for t in ref[a0:a1])):
+            whisper_slips += 1
+            continue
+        if (low is not None and low >= SHORT_ALIGN_OK and all(len(t) <= 3 for t in ref[a0:a1])
+                and all(len(t) <= 3 for t in hyp[b0:b1])):
+            whisper_slips += 1
+            continue
+        # a lone vowel word between vowels merges with its neighbour in speech
+        # (sinalefe: "e entrò"); not finding it separately is no error
+        if op == "delete" and a1 - a0 == 1 and ra in VOWEL_WORDS and (
+                (a0 > 0 and ref[a0 - 1][-1] in VOWELS) or (a1 < len(ref) and ref[a1][0] in VOWELS)):
             whisper_slips += 1
             continue
         if b0 < len(hyp_t):
@@ -353,6 +408,8 @@ def describe(s: dict) -> str:
                 f'({s["dur_ratio"]}× longer, {s["st"]:+} st, {s["db"]:+} dB; stress source: {s["src"]})')
     if s["kind"] == "W":
         al = "" if s["align"] is None else f' (aligner confidence {s["align"]})'
+        if s.get("times", 1) > 1:
+            al += f'; the same difference {s["times"]}× in these chapters'
         return (f'{s["sev"]}: text <b>{html.escape(s["text"]) or "—"}</b>, '
                 f'Whisper heard <b>{html.escape(s["heard"]) or "—"}</b>{al}')
     if s["kind"] == "L":
@@ -377,6 +434,7 @@ def main(argv=None) -> int:
     for mp in sorted(a.measure):
         m = json.loads(mp.read_text(encoding="utf-8"))
         st_s, info = stress_suspects(m)
+        st_s, info["disputed"] = drop_disputed(st_s)
         for k, v in info["per_word"].items():
             per_word_all[k].extend(v)
         w_s, slips = word_suspects(m)
@@ -384,8 +442,9 @@ def main(argv=None) -> int:
         audio = a.audio_root / m["chapter"] / "audio.mp3"
         chapters.append((m, st_s, w_s, join_suspects(m) + line_suspects(m, audio), info))
 
+    disputed_all = {w.lower() for *_, info in chapters for w in info["disputed"]}
     systematic = {k for k, v in per_word_all.items()
-                  if len(v) >= SYSTEMATIC[0] and sum(v) / len(v) < SYSTEMATIC[1]}
+                  if len(v) >= SYSTEMATIC[0] and sum(v) / len(v) < SYSTEMATIC[1] and k not in disputed_all}
     # a systematic word gets its worst reading listed even if no reading passed the threshold
     for k in systematic:
         best = min((info["worst"][k]["c"], ci) for ci, (_, _, _, _, info) in enumerate(chapters) if k in info["worst"])
@@ -394,6 +453,7 @@ def main(argv=None) -> int:
         if not any(s is rec for s in st_s):
             st_s.append(rec)
 
+    seen_w, plan = {}, []
     rows_html, confirm = [], [f"# {a.title}: confirm the real errors", "",
                               "Tick `[x]` the suspects that really sound wrong (listen in report.html). "
                               "Only ticked ones are re-read. Add a word after the id if you like.", ""]
@@ -406,9 +466,23 @@ def main(argv=None) -> int:
                 s["systematic"] = True
         st_s.sort(key=lambda s: -s["score"])
         w_s.sort(key=lambda s: -s["score"])
+        # the same difference again (scheda / scada): listed once, with a count
+        kept = []
+        for x in w_s:
+            key = (x["text"], x["heard"])
+            if key in seen_w:
+                seen_w[key]["times"] = seen_w[key].get("times", 1) + 1
+                continue
+            seen_w[key] = x
+            kept.append(x)
+        w_s = kept[:MAX_WORDS]
         j_s.sort(key=lambda s: -s["score"])
-        picked = st_s[:a.max_per_chapter] + w_s[:a.max_per_chapter] + j_s
+        picked = st_s[:a.max_per_chapter] + w_s + j_s
         summary.append((ch, info["tested"], len(st_s), len(w_s), info["whisper_slips"], len(j_s), len(m.get("batch_starts") or [])))
+        plan.append((m, ch, audio, picked))
+
+    # second pass: write, now that repeated differences are counted over all chapters
+    for m, ch, audio, picked in plan:
         if not picked:
             continue
         rows_html.append(f"<h2>{ch}</h2>")
@@ -435,6 +509,8 @@ def main(argv=None) -> int:
     head += [f"<tr><td>{c}</td><td>{t}</td><td>{s}</td><td>{w}</td><td>{ws}</td><td>{j}</td><td>{n}</td></tr>"
              for c, t, s, w, ws, j, n in summary]
     sys_list = ", ".join(sorted(systematic)) or "none"
+    disputed = sorted({w for *_, info in chapters for w in info["disputed"]})
+    disp_list = ", ".join(disputed) or "none"
     page = f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>{html.escape(a.title)}</title>
 <style>body{{font:15px/1.45 -apple-system,system-ui,sans-serif;max-width:1150px;margin:2em auto;padding:0 1em;color:#222}}
 .s{{border-top:1px solid #ddd;padding:.6em 0}} .s h3{{margin:.2em 0;font-size:1em}} .ctx{{color:#555;font-style:italic}}
@@ -448,6 +524,8 @@ td,th{{border:1px solid #ccc;padding:.2em .6em;text-align:right}} audio{{width:4
 In the pictures: blue = pitch, orange = loudness, grey = spectrogram; green syllable = should be stressed, red = sounds stressed.</p>
 <table>{''.join(head)}</table>
 <p>Words suspect in most of their readings: {html.escape(sys_list)}</p>
+<p>Not listed because the dictionaries disagree and the reading matches one of them
+(Wiktionary vs espeak-ng): {html.escape(disp_list)}</p>
 {''.join(rows_html)}</body></html>"""
     (a.out / "report.html").write_text(page, encoding="utf-8")
     (a.out / "confirm.md").write_text("\n".join(confirm) + "\n", encoding="utf-8")
