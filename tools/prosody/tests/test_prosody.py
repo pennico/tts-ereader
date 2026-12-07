@@ -117,3 +117,28 @@ def test_closed_stressed_syllable_is_not_judged_on_vowel_length():
     w = _word("sarebbero", [1], [("sa", .3, 6, 70), ("reb", .12, 6, 70), ("be", .2, 6, 70), ("ro", .2, 5, 66)])
     out, _ = report.stress_suspects(_m([w]))
     assert out == []
+
+
+def test_merged_vowel_and_spelled_initials_are_not_listed():
+    text = "Disse che la pi di emme e anche io andammo"
+    m = _m([], lines=[{"id": "mo-0", "text": text, "begin": 0, "end": 5}],
+           whisper=[{"w": w, "t0": i * .3, "t1": i * .3 + .25} for i, w in
+                    enumerate("Disse che la PDM anche io andammo".split())])
+    out, slips = report.word_suspects(m)
+    assert out == [] and slips >= 1
+
+
+def test_open_syllable_rule():
+    S = lambda *names: [{"syl": x} for x in names]
+    assert report.open_v(S("po", "li", "ti", "ca"), 0)
+    assert not report.open_v(S("con", "teg", "gio"), 0)
+    assert not report.open_v(S("bi", "so", "gno"), 1)
+    assert not report.open_v(S("e", "ra", "no"), 0)
+    assert not report.open_v(S("pia", "ne", "ta"), 0)
+
+
+def test_stress_the_other_dictionary_agrees_with_is_not_listed():
+    sus = [{"w": "registratori", "src": "wiktionary", "syl": [{}] * 5, "heard": 3},
+           {"w": "decine", "src": "wiktionary", "syl": [{}] * 3, "heard": 0}]
+    keep, disputed = report.drop_disputed(sus, esp={"registratori": (5, 3), "decine": (3, 1)})
+    assert [s["w"] for s in keep] == ["decine"] and disputed == ["registratori"]
