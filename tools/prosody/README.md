@@ -45,24 +45,32 @@ almost every word is read right, so every flag is a potential false alarm:
 - **Duration first, loudness half.** Vowel duration (letter-aligned) and peak
   loudness, each divided by its spread over the chapter, weights 1 and 0.5.
   On neighbour pairs the expected syllable wins 81 % of the time.
-- **Durations only between alike syllables**: both open or both closed, with
-  the same number of vowel letters. A stressed vowel before a double consonant
-  is short (*sa-rèb-be-ro*), and a diphthong or silent *i* (*pia*, *glie*)
-  looks long.
+- **Durations only between open syllables.** Italian lengthens a stressed
+  vowel only in an open syllable: before a double consonant or a cluster it
+  stays short (*sa-rèb-be-ro*, *con-tég-gio*), and gn, gl(i), sc(i/e), z are
+  always long (*bi-sò-gno*). Diphthongs and silent *i* (*pia*, *glie*) and a
+  word-initial bare vowel (*è-ra-no*, clipped by the aligner) are skipped too.
 - Vowels running straight into another vowel (*pa-e-se*) are skipped (the
   aligner cannot place that boundary), as are words the aligner found poorly.
 
 A word is a suspect when its score is below -2.5 for every allowed stress:
 about 2 words in a 35-minute chapter. A word whose mean score over at least 3
 readings is below -1 is listed as well ("sounds off in most of its readings").
-The lexicon can be wrong too: Wiktionary gives *et-to-lì-tro*, the standard
-dictionaries *ettòlitro*, which is what Gemini read.
+The lexicon can be wrong too, mostly on inflected forms: Wiktionary gives
+*et-to-lì-tri* and *re-gi-strà-to-ri* where Treccani has *ettòlitri* and
+*registratóri*, which is what Gemini read. So a suspect is dropped (and named
+in the report) when espeak-ng puts the stress on the syllable the reading
+stressed. On chapters 0-7 of *Lucidità*: 8 stress suspects in about 13,000
+words tested; *decine*, *poligrafo* and *procedere* sound off in most readings.
 
 **Words (W):** Whisper's transcript is diffed with the text. Whisper slips on
 short words and double consonants, so a difference is listed only when the
-letter aligner also struggled to find the written text there (score < 0.8), or
-the words really differ; near-spellings the aligner found cleanly are counted,
-not listed.
+letter aligner also struggled to find the written text there (score < 0.8;
+< 0.5 for words of up to 3 letters), or the words really differ. Not listed,
+only counted: near-spellings the aligner found cleanly, a lone *e/a/o/i*
+merged into a neighbouring vowel (*sinalefe*), spelled-out initials (*pi di
+emme* / PDM). The same difference again (*scheda* / "scada") is listed once
+with a count; at most 10 per chapter, worst aligner score first.
 
 **Joins (J) and lines (L):** pitch, loudness and speed 3 s either side of each
 join between two TTS requests, and of each whole line, against the chapter's
