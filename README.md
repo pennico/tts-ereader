@@ -329,6 +329,14 @@ runs are resumable across days (issue #17):
     short and follows silence (and the start click only when silence
     follows it), so a take that ends mid-speech keeps its last word.
   Untested by ear so far: listen to the first chapter built with it.
+- **Pronunciation hints** (C404, 2026-12-08): words Gemini stresses or
+  reads wrong can be respelled in the text sent to Gemini only, e.g. the
+  stressed vowel as an accent (`procedere<TAB>procèdere`). One hint per
+  line in `<work-dir>/pronunciation.tsv` (or `--pronunciation FILE`);
+  whole words, case-insensitive, `#` comments. The EPUB text, the
+  highlighting and the segment cache keys stay on the book text, so
+  adding a hint never re-buys a line already read; it applies to lines
+  read from then on. Code: `shared/pronunciation.py`.
 - **Quota ledger** (issue #25): every run appends its measured
   request/token counts (from the API responses' `usageMetadata`) to
   `out/quota_ledger.json` — on success, quota abort, and failure
