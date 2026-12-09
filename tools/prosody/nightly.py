@@ -135,7 +135,7 @@ def run_tts(a, idx: int, extra: list[str]) -> int:
            "--chapter", str(idx), "--single", a.voice, "--model", model_for(a, idx),
            "--prepare-mode", "prepared", "--model-llm", a.model_llm,
            "--batch-chars", "400", "--growing", "--work-dir", a.work_dir,
-           "--output", a.output] + extra
+           "--output", a.output, "--quota-ledger", a.ledger] + extra
     with open(a.log, "a") as fh:
         return subprocess.run(cmd, cwd=REPO, stdout=fh, stderr=subprocess.STDOUT).returncode
 
@@ -203,6 +203,10 @@ def cmd_reread(a) -> int:
             restore(moved)
             shutil.rmtree(ch_dir / "partial", ignore_errors=True)
             run_tts(a, idx, ["--cache-only"])
+            for it in picked:                 # a line that fails twice leaves the queue
+                it["tries"] = it.get("tries", 0) + 1
+                if it["tries"] >= 2:
+                    done_items.append(it)
             break
         spent += len(takes)
         state["compare"][str(idx)] = {"date": today(), "moved": moved,
