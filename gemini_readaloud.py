@@ -111,6 +111,7 @@ from epub_readaloud import (  # noqa: E402
 from poc_reader import chunk_text, extract_epub_chapter, list_epub_chapters  # noqa: E402
 from shared.audio_clean import THRESH_QUIET, clean_pcm, match_level  # noqa: E402
 from shared.claude_cli import ClaudeCLIClient, is_claude_model  # noqa: E402
+from shared.pronunciation import HINTS_FILE, apply_hints, load_hints  # noqa: E402
 from shared.quota_ledger import add_entry, day_totals  # noqa: E402
 from shared.text_preparation import (  # noqa: E402
     PrepDrift,
@@ -425,6 +426,42 @@ def _apply_request_budget(eng, cap):
             return await _orig(*_a, **_kw)
 
         setattr(eng, name, guarded)
+
+
+def _apply_pronunciation(eng, hints):
+    """Respell hinted words in every request the engine sends (C404).
+
+    Only the text sent to Gemini changes: cache keys, the EPUB text and
+    the SMIL highlighting stay on the original text, so lines already
+    cached are not bought again when a hint is added. Like the request
+    budget, this wraps the engine's two synthesize methods, which every
+    request site goes through.
+    """
+    if not hints:
+        return
+    orig_line, orig_multi = eng.synthesize, eng.synthesize_multi
+
+    async def synthesize(text, *a, **kw):
+        return await orig_line(apply_hints(text, hints), *a, **kw)
+
+    async def synthesize_multi(turns, *a, **kw):
+        return await orig_multi(
+            [(v, apply_hints(t, hints)) for v, t in turns], *a, **kw)
+
+    eng.synthesize, eng.synthesize_multi = synthesize, synthesize_multi
+
+
+def pronunciation_hints(args, work_dir):
+    """The hints for this run: --pronunciation FILE, else the work dir's
+    pronunciation.tsv when there is one, else none."""
+    path = getattr(args, "pronunciation", None)
+    if path is None:
+        path = Path(work_dir) / HINTS_FILE
+        if not path.is_file():
+            return []
+    hints = load_hints(Path(path))
+    print(f"pronunciation hints: {len(hints)} from {path}", flush=True)
+    return hints
 
 
 async def synth_line(eng, voice, text, cache_dir, pace, max_retries=5):
@@ -1409,6 +1446,11 @@ def main():
                              "soft at line boundaries — short enough "
                              "that the recitation filter almost never "
                              "blocks; overrides --daily-requests sizing")
+    parser.add_argument("--pronunciation", type=Path, default=None,
+                        help="Pronunciation hints (word<TAB>spoken form, "
+                             "e.g. procedere<TAB>procèdere) applied to the "
+                             "text sent to Gemini only; default: "
+                             f"<work-dir>/{HINTS_FILE} when it exists")
     parser.add_argument("--max-requests", type=int, default=0,
                         help="Hard cap on Gemini requests this run "
                              "(default %(default)s: no cap, the API's "
@@ -1478,6 +1520,9 @@ def main():
     out_path.parent.mkdir(parents=True, exist_ok=True)
     work_dir = Path(args.work_dir)
     work_dir.mkdir(parents=True, exist_ok=True)
+    # Read before the first request: a broken hints file stops the run
+    # here, not halfway through a chapter.
+    hints = pronunciation_hints(args, work_dir)
     title, creator = source_metadata(args.epub)
 
     files = {"META-INF/container.xml": CONTAINER, "styles.css": CSS}
@@ -1587,6 +1632,7 @@ def main():
             eng = GeminiTTSEngine(model=args.model, style="", client=hc)
             if args.max_requests > 0:
                 _apply_request_budget(eng, args.max_requests)
+            _apply_pronunciation(eng, hints)
             eng_holder["eng"] = eng
             # Pass 1: prepare every chapter (cached) BEFORE the first
             # Gemini request, so the batch size covers the whole
