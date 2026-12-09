@@ -8,6 +8,7 @@ Sources, best first:
 """
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import subprocess
@@ -74,7 +75,8 @@ _IPA_V = re.compile(r"[aeiouɛɔɪʊə]+")
 
 def espeak_stress(words: list[str]) -> dict[str, tuple[int, int]]:
     """word -> (nucleus count, stressed nucleus index) from espeak-ng."""
-    exe = shutil.which("espeak-ng") or "/opt/homebrew/bin/espeak-ng"
+    exe = (os.environ.get("ESPEAK_NG") or shutil.which("espeak-ng")
+           or "/opt/homebrew/bin/espeak-ng")
     words = [w for w in dict.fromkeys(words) if w.isalpha()]
     if not words:
         return {}
