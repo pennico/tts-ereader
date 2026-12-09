@@ -460,6 +460,11 @@ def main(argv=None) -> int:
     ap.add_argument("--measure-per-night", type=int, default=3)
     ap.add_argument("--log", default="/dev/null")
     a = ap.parse_args(argv)
+    # check.py/report.py run in this folder: hand them absolute paths
+    for k in ("epub", "work_dir", "output", "state", "measure_dir", "report_dir", "lexicon",
+              "ledger", "log"):
+        if getattr(a, k) != "/dev/null":
+            setattr(a, k, str(Path(getattr(a, k)).resolve()))
     return cmd_reread(a) if a.cmd == "reread" else cmd_check(a)
 
 

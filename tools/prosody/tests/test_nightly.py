@@ -88,3 +88,15 @@ def test_update_hints_adds_and_drops(tmp_path, monkeypatch):
     text = (work / "pronunciation.tsv").read_text(encoding="utf-8")
     assert "procedere\tprocèdere" in text and "chiesa" not in text
     assert state["hints"]["procedere"]["from_ch"] == 8
+
+
+def test_main_hands_on_absolute_paths(tmp_path, monkeypatch):
+    seen = {}
+    monkeypatch.setattr(nightly, "cmd_check", lambda a: seen.update(vars(a)) or 0)
+    monkeypatch.chdir(tmp_path)
+    assert nightly.main(["check", "--epub", "b.epub", "--work-dir", "w", "--output", "o.epub",
+                         "--last-ch", "3", "--state", "s.json", "--measure-dir", "m",
+                         "--report-dir", "r", "--lexicon", "l.json"]) == 0
+    for k in ("epub", "work_dir", "output", "state", "measure_dir", "report_dir", "lexicon", "ledger"):
+        assert Path(seen[k]).is_absolute(), k
+    assert seen["log"] == "/dev/null"
