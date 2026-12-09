@@ -15,6 +15,9 @@
                         that still come in unread chapters, drop auto
                         hints that did not help, queue the next re-reads.
                         Last line: "SUMMARY: ..." for the owner's alert.
+    nightly.py status   exit 0 when the polish is finished (nothing queued,
+                        nothing to judge, every chapter checked), 3 while
+                        not: the job stays on after the book is read.
 
 State in --state (JSON). Moved-aside takes in <work>/replaced-takes/.
 Runs with the tts-ereader venv; check.py/report.py run with --prosody-py.
@@ -436,9 +439,25 @@ def cmd_check(a) -> int:
     return 0
 
 
+def cmd_status(a) -> int:
+    """Is the polish finished? Exit 0 = done, 3 = pending (run.sh keeps the
+    job after the book is read until this says done)."""
+    state = load_state(Path(a.state))
+    done = completed(Path(a.work_dir))
+    queued = len(state.get("queue", []))
+    judge = len(state.get("compare", {}))
+    stale = sum(1 for i in done if needs_measure(a, i))
+    if queued or judge or stale:
+        log(f"POLISH PENDING: {queued} line(s) to re-read, {judge} chapter(s) to judge, "
+            f"{stale} chapter(s) to check")
+        return 3
+    log("POLISH DONE")
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("cmd", choices=["reread", "check"])
+    ap.add_argument("cmd", choices=["reread", "check", "status"])
     ap.add_argument("--epub", required=True)
     ap.add_argument("--work-dir", required=True)
     ap.add_argument("--output", required=True, help="the growing EPUB")
@@ -465,7 +484,7 @@ def main(argv=None) -> int:
               "ledger", "log"):
         if getattr(a, k) != "/dev/null":
             setattr(a, k, str(Path(getattr(a, k)).resolve()))
-    return cmd_reread(a) if a.cmd == "reread" else cmd_check(a)
+    return {"reread": cmd_reread, "check": cmd_check, "status": cmd_status}[a.cmd](a)
 
 
 if __name__ == "__main__":

@@ -1,5 +1,8 @@
 import argparse
+import json
+import os
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -100,3 +103,32 @@ def test_main_hands_on_absolute_paths(tmp_path, monkeypatch):
     for k in ("epub", "work_dir", "output", "state", "measure_dir", "report_dir", "lexicon", "ledger"):
         assert Path(seen[k]).is_absolute(), k
     assert seen["log"] == "/dev/null"
+
+
+def _status_args(tmp_path, state):
+    work, meas = tmp_path / "work", tmp_path / "m"
+    (work / "ch000").mkdir(parents=True)
+    meas.mkdir()
+    (work / "ch000" / "chapter.json").write_text('{"idx": 0}')
+    (work / "ch000" / "audio.mp3").write_text("x")
+    (meas / "ch000.json").write_text("{}")
+    st = tmp_path / "state.json"
+    st.write_text(json.dumps(state))
+    return argparse.Namespace(state=str(st), work_dir=str(work), measure_dir=str(meas))
+
+
+def test_status_done_and_pending(tmp_path, capsys):
+    a = _status_args(tmp_path, {"queue": [], "queued_chapters": [], "compare": {}, "hints": {}})
+    assert nightly.cmd_status(a) == 0
+    assert "POLISH DONE" in capsys.readouterr().out
+    st = {"queue": [{"ch": 0, "line": 1}], "queued_chapters": [0], "compare": {"0": {}}, "hints": {}}
+    a = _status_args(tmp_path / "b", st)
+    assert nightly.cmd_status(a) == 3
+    assert "1 line(s) to re-read, 1 chapter(s) to judge" in capsys.readouterr().out
+
+
+def test_status_pending_while_a_chapter_is_unchecked(tmp_path):
+    a = _status_args(tmp_path, {"queue": [], "queued_chapters": [], "compare": {}, "hints": {}})
+    mp3 = Path(a.work_dir) / "ch000" / "audio.mp3"
+    os.utime(mp3, (time.time() + 60, time.time() + 60))     # rebuilt after its check
+    assert nightly.cmd_status(a) == 3
