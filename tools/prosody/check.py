@@ -17,7 +17,6 @@ from __future__ import annotations
 import argparse
 import html
 import json
-import math
 import os
 import re
 import subprocess
@@ -27,7 +26,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from stress import VOWELS, espeak_stress, expected, plain  # noqa: E402
+from stress import VOWELS, espeak_stress, expected, plain
 
 SR = 16000
 FRAME = 320 / SR  # MMS_FA emission frame (s)

@@ -3,9 +3,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import lexicon  # noqa: E402
-import report  # noqa: E402
-from stress import expected, syllabify  # noqa: E402
+import lexicon
+import report
+from stress import expected, syllabify
 
 
 def test_syllabify_common_cases():
@@ -129,7 +129,8 @@ def test_merged_vowel_and_spelled_initials_are_not_listed():
 
 
 def test_open_syllable_rule():
-    S = lambda *names: [{"syl": x} for x in names]
+    def S(*names):
+        return [{"syl": x} for x in names]
     assert report.open_v(S("po", "li", "ti", "ca"), 0)
     assert not report.open_v(S("con", "teg", "gio"), 0)
     assert not report.open_v(S("bi", "so", "gno"), 1)
