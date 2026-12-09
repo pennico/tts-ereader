@@ -368,13 +368,24 @@ def judge_rereads(a, state, rep) -> tuple[int, int]:
     return kept, restored
 
 
+MIN_WORD_SCORE = 5.0    # word differences below this are mostly Whisper's slips
+
+
+def strong(s: dict) -> bool:
+    """A suspect worth a request: a stress error the dictionary backs (not
+    espeak's guess) or a word sounding off in most readings, or a clear
+    text/audio difference."""
+    if s.get("kind") == "S":
+        return bool(s.get("systematic")) or s.get("src") in ("wiktionary", "accent")
+    return s.get("kind") == "W" and s.get("score", 0) >= MIN_WORD_SCORE
+
+
 def queue_rereads(a, state, rep, fresh: list[int]) -> int:
     n = 0
     for idx in fresh:
         if idx in state["queued_chapters"] or model_for(a, idx) != a.model:
             continue                     # older model: its own quota, not the 90
-        sus = [s for s in rep.get("chapters", {}).get(f"ch{idx:03d}", [])
-               if s.get("kind") in ("S", "W")]
+        sus = [s for s in rep.get("chapters", {}).get(f"ch{idx:03d}", []) if strong(s)]
         sus.sort(key=lambda s: (not s.get("systematic"), -s.get("score", 0)))
         for s in sus[:a.per_chapter]:
             state["queue"].append({"ch": idx, "line": s["line"], "kind": s["kind"],
