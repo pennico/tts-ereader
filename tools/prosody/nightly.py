@@ -330,8 +330,10 @@ def update_hints(a, state, rep, last_done, lex) -> tuple[list, list]:
         mean = sum(rep["per_word"].get(w, [0])) / max(1, len(rep["per_word"].get(w, [])))
         lines.append(f"{w}\t{form}\t{AUTO_TAG} {today()}: mean {mean:.1f} over "
                      f"{len(rep['per_word'].get(w, []))} readings")
+        # a half-read next chapter was partly read without the hint: judge from the one after
+        half = (Path(a.work_dir) / f"ch{last_done + 1:03d}" / "partial").is_dir()
         state["hints"][w] = {"auto": True, "status": "active", "added": today(),
-                             "from_ch": last_done + 1, "form": form}
+                             "from_ch": last_done + 1 + int(half), "form": form}
         added.append(form)
     if added or dropped:
         tmp = hint_file(a).with_suffix(".tmp")
