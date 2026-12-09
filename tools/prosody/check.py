@@ -18,6 +18,7 @@ import argparse
 import html
 import json
 import math
+import os
 import re
 import subprocess
 import sys
@@ -85,6 +86,8 @@ class Aligner:
         self.torch = torch
         bundle = torchaudio.pipelines.MMS_FA
         self.dev = "mps" if torch.backends.mps.is_available() else "cpu"
+        if self.dev == "cpu" and os.environ.get("PROSODY_THREADS"):
+            torch.set_num_threads(int(os.environ["PROSODY_THREADS"]))
         self.model = bundle.get_model(with_star=False).to(self.dev).eval()
         self.tokenizer = bundle.get_tokenizer()
         self.aligner = bundle.get_aligner()
@@ -173,13 +176,33 @@ def syllable_features(word: str, letters, t_line: float, next_start: float | Non
 # ---------------------------------------------------------------- whisper
 
 def whisper_words(audio_path: Path, model: str) -> list[dict]:
-    import mlx_whisper
-    r = mlx_whisper.transcribe(str(audio_path), path_or_hf_repo=model, language="it",
-                               word_timestamps=True, condition_on_previous_text=False)
+    """Word timings from Whisper large-v3-turbo: mlx-whisper on a Mac,
+    faster-whisper (CPU, int8) elsewhere, e.g. on the server (C406)."""
+    try:
+        import mlx_whisper
+    except ImportError:
+        mlx_whisper = None
     out = []
-    for seg in r.get("segments", []):
-        for w in seg.get("words", []):
-            out.append({"w": w["word"].strip(), "t0": round(w["start"], 2), "t1": round(w["end"], 2)})
+    if mlx_whisper is not None:
+        if model == "auto":
+            model = "mlx-community/whisper-large-v3-turbo"
+        r = mlx_whisper.transcribe(str(audio_path), path_or_hf_repo=model, language="it",
+                                   word_timestamps=True, condition_on_previous_text=False)
+        for seg in r.get("segments", []):
+            for w in seg.get("words", []):
+                out.append({"w": w["word"].strip(), "t0": round(w["start"], 2),
+                            "t1": round(w["end"], 2)})
+        return out
+    from faster_whisper import WhisperModel
+    if model == "auto":
+        model = "large-v3-turbo"
+    threads = int(os.environ.get("PROSODY_THREADS") or 0)
+    wm = WhisperModel(model, device="cpu", compute_type="int8", cpu_threads=threads)
+    segs, _info = wm.transcribe(str(audio_path), language="it", word_timestamps=True,
+                                condition_on_previous_text=False)
+    for seg in segs:
+        for w in seg.words or []:
+            out.append({"w": w.word.strip(), "t0": round(w.start, 2), "t1": round(w.end, 2)})
     return out
 
 
@@ -254,8 +277,9 @@ def main(argv=None) -> int:
     m.add_argument("chapter_dir", type=Path)
     m.add_argument("--lexicon", type=Path, required=True)
     m.add_argument("--out", type=Path, required=True)
-    m.add_argument("--whisper", nargs="?", const="mlx-community/whisper-large-v3-turbo", default=None,
-                   help="also transcribe with mlx-whisper (default model: large-v3-turbo)")
+    m.add_argument("--whisper", nargs="?", const="auto", default=None,
+                   help="also transcribe with Whisper (default: large-v3-turbo; mlx-whisper "
+                        "on a Mac, faster-whisper elsewhere)")
     a = ap.parse_args(argv)
     lex = json.loads(a.lexicon.read_text(encoding="utf-8"))
     res = measure(a.chapter_dir, lex, a.whisper)

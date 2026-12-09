@@ -426,6 +426,8 @@ def main(argv=None) -> int:
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--max-per-chapter", type=int, default=25)
     ap.add_argument("--title", default="Read-along check")
+    ap.add_argument("--json", type=Path, default=None,
+                    help="also write the suspects as JSON (for the nightly polish, C406)")
     a = ap.parse_args(argv)
     a.out.mkdir(parents=True, exist_ok=True)
     (a.out / "media").mkdir(exist_ok=True)
@@ -528,6 +530,16 @@ In the pictures: blue = pitch, orange = loudness, grey = spectrogram; green syll
 (Wiktionary vs espeak-ng): {html.escape(disp_list)}</p>
 {''.join(rows_html)}</body></html>"""
     (a.out / "report.html").write_text(page, encoding="utf-8")
+    if a.json:
+        keep = ("id", "kind", "w", "line", "t0", "t1", "score", "syl", "expected", "heard",
+                "text", "systematic", "times", "src")
+        data = {"chapters": {ch: [{k: s[k] for k in keep if k in s} for s in picked]
+                             for _m, ch, _audio, picked in plan},
+                "systematic": sorted(systematic), "disputed": disputed,
+                "per_word": {k: [round(c, 2) for c in v] for k, v in per_word_all.items()},
+                "summary": [dict(zip(("chapter", "tested", "stress", "words", "slips",
+                                      "joins", "n_joins"), row)) for row in summary]}
+        a.json.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
     (a.out / "confirm.md").write_text("\n".join(confirm) + "\n", encoding="utf-8")
     print("\n".join(f"{c}: tested {t}, stress {s}, words {w} (+{ws} Whisper slips), joins {j}/{n}"
                     for c, t, s, w, ws, j, n in summary),
