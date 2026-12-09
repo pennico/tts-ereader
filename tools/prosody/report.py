@@ -32,7 +32,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from stress import VOWELS, espeak_stress, plain  # noqa: E402
+from stress import VOWELS, espeak_stress, plain
 
 # thresholds (see README for how they were chosen)
 STRESS_C = 2.5        # combined cue score below -2.5: a neighbour clearly beats the expected syllable
@@ -426,6 +426,9 @@ def main(argv=None) -> int:
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--max-per-chapter", type=int, default=25)
     ap.add_argument("--title", default="Read-along check")
+    ap.add_argument("--no-media", action="store_true", help="no clips or pictures (nightly run)")
+    ap.add_argument("--no-lines", action="store_true",
+                    help="skip the whole-line (L) check, which re-reads the audio")
     ap.add_argument("--json", type=Path, default=None,
                     help="also write the suspects as JSON (for the nightly polish, C406)")
     a = ap.parse_args(argv)
@@ -442,7 +445,7 @@ def main(argv=None) -> int:
         w_s, slips = word_suspects(m)
         info["whisper_slips"] = slips
         audio = a.audio_root / m["chapter"] / "audio.mp3"
-        chapters.append((m, st_s, w_s, join_suspects(m) + line_suspects(m, audio), info))
+        chapters.append((m, st_s, w_s, join_suspects(m) + ([] if a.no_lines else line_suspects(m, audio)), info))
 
     disputed_all = {w.lower() for *_, info in chapters for w in info["disputed"]}
     systematic = {k for k, v in per_word_all.items()
@@ -492,9 +495,10 @@ def main(argv=None) -> int:
         for i, s in enumerate(sorted(picked, key=lambda s: s["t0"]), 1):
             s["id"] = f'{s["kind"]}{ch[2:]}-{i:02d}'
             base = a.out / "media" / s["id"]
-            clip(audio, max(s["t0"] - (1.2 if s["kind"] == "S" else 0), 0),
-                 s["t1"] + (1.2 if s["kind"] == "S" else 0), base.with_suffix(".mp3"))
-            picture(audio, s, base.with_suffix(".png"), m["voice"])
+            if not a.no_media:
+                clip(audio, max(s["t0"] - (1.2 if s["kind"] == "S" else 0), 0),
+                     s["t1"] + (1.2 if s["kind"] == "S" else 0), base.with_suffix(".mp3"))
+                picture(audio, s, base.with_suffix(".png"), m["voice"])
             tag = (f' (word sounds off in most of its {len(per_word_all[s["w"].lower()])} readings)'
                    if s.get("systematic") else "")
             rows_html.append(
