@@ -46,7 +46,9 @@ def test_queue_takes_top_suspects_once_per_chapter():
     a = argparse.Namespace(model="new", model_before="2:old", per_chapter=2)
     state = {"queue": [], "queued_chapters": [], "compare": {}, "hints": {}}
     rep = {"chapters": {
-        "ch005": [{"kind": "S", "line": 3, "score": 3.0, "w": "x"},
+        "ch005": [{"kind": "S", "line": 3, "score": 3.0, "w": "x", "src": "wiktionary"},
+                  {"kind": "S", "line": 4, "score": 8.0, "w": "f", "src": "espeak"},
+                  {"kind": "W", "line": 6, "score": 4.0, "text": "slip"},
                   {"kind": "W", "line": 7, "score": 9.0, "text": "y"},
                   {"kind": "J", "line": 9, "score": 20.0},
                   {"kind": "S", "line": 1, "score": 2.6, "w": "z", "systematic": True}],
