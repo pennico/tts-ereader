@@ -1618,7 +1618,7 @@ def main():
     if not use_claude and not os.environ.get("MISTRAL_API_KEY"):
         print("ERROR: MISTRAL_API_KEY not set (env or .env)")
         sys.exit(1)
-    if not os.environ.get("GEMINI_API_KEY"):
+    if not args.cache_only and not os.environ.get("GEMINI_API_KEY"):
         print("ERROR: GEMINI_API_KEY not set (env or .env)")
         sys.exit(1)
 
