@@ -113,6 +113,8 @@ from shared.audio_clean import THRESH_QUIET, clean_pcm, match_level  # noqa: E40
 from shared.claude_cli import ClaudeCLIClient, is_claude_model  # noqa: E402
 from shared.pronunciation import HINTS_FILE, apply_hints, load_hints  # noqa: E402
 from shared.quota_ledger import add_entry, day_totals  # noqa: E402
+from shared.take_polish import polish as polish_takes  # noqa: E402
+from shared.take_polish import same_take  # noqa: E402
 from shared.text_preparation import (  # noqa: E402
     PrepDrift,
     detect_language,
@@ -298,9 +300,7 @@ def request_gaps(seg_files, segments, para_ends, base_gap_ms):
 def _same_take(a, b):
     """True when two segment files were cut from one batch take
     (batch-<key>-NNN.wav with the same key)."""
-    na, nb = Path(a).name, Path(b).name
-    return (na.startswith("batch-") and nb.startswith("batch-")
-            and na.rsplit("-", 1)[0] == nb.rsplit("-", 1)[0])
+    return same_take(a, b)
 
 
 def _is_content_filter(exc):
@@ -1211,7 +1211,17 @@ def chapter_audio(args, segments, seg_files, para_ends):
         gaps = boundary_gaps(segments, args.gap_ms)
     else:
         gaps = request_gaps(seg_files, segments, para_ends, args.gap_ms)
-    return stitch(seg_files, gaps)
+    if getattr(args, "no_polish", False):
+        return stitch(seg_files, gaps)
+    # Softened joins and re-timed outlier takes (C405): applied to copies
+    # at stitch time, the cache keeps the takes as bought.
+    files, _summary, tmp = polish_takes(
+        seg_files, [seg[2] for seg in segments[:len(seg_files)]])
+    try:
+        return stitch(files, gaps)
+    finally:
+        if tmp is not None:
+            shutil.rmtree(tmp, ignore_errors=True)
 
 
 # A chapter interrupted mid-way keeps the lines read so far here, inside
@@ -1456,6 +1466,13 @@ def main():
                              "(default %(default)s: no cap, the API's "
                              "daily 429 is the wall); reaching it aborts "
                              "resumably (exit 75), like a daily quota")
+    parser.add_argument("--cache-only", action="store_true",
+                        help="Never send a Gemini request: rebuild from the "
+                             "segment cache only; a line that is not cached "
+                             "stops the run (exit 75, nothing bought)")
+    parser.add_argument("--no-polish", action="store_true",
+                        help="Stitch the cached takes as they are (no join "
+                             "softening or speed correction, C405)")
     parser.add_argument("--growing", action="store_true",
                         help="Package the output EPUB from every "
                              "completed chapter in the work dir "
@@ -1630,7 +1647,10 @@ def main():
     async def run():
         async with httpx.AsyncClient(timeout=120.0) as hc:
             eng = GeminiTTSEngine(model=args.model, style="", client=hc)
-            if args.max_requests > 0:
+            if args.cache_only:
+                print("  cache only: no Gemini requests this run", flush=True)
+                _apply_request_budget(eng, 0)
+            elif args.max_requests > 0:
                 _apply_request_budget(eng, args.max_requests)
             _apply_pronunciation(eng, hints)
             eng_holder["eng"] = eng
