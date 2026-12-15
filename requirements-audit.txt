@@ -1,0 +1,3 @@
+# pip-audit for the Dependency audit workflow (it checks requirements.lock against the
+# advisory databases). Hash-locked in requirements-audit.lock.
+pip-audit==2.10.1
