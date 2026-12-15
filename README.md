@@ -530,6 +530,12 @@ see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 MIT, see [LICENSE](LICENSE).
 
+The MIT licence covers this repository's own code. Dependencies are not part of
+it: pip installs them under their own licences. One runtime dependency,
+[mutagen](https://github.com/quodlibet/mutagen) (reads MP3 durations), is
+GPL-2.0-or-later, so anything you distribute that includes it, such as a
+built Docker image, must also meet the GPL's terms for that part.
+
 ## Contributing and security
 
 - Contributions: [CONTRIBUTING.md](CONTRIBUTING.md) and the
