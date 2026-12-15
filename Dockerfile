@@ -2,7 +2,7 @@
 # The single container serves the API and the built SPA on :8000.
 
 # ── Stage 1: build the frontend ──────────────────────────────────────────────
-FROM node:20-slim AS frontend-builder
+FROM node:22-slim AS frontend-builder
 WORKDIR /build
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci

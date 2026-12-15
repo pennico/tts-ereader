@@ -26,7 +26,7 @@ the test suite: all tests use mocked engines.
 ```bash
 .venv/bin/ruff check .
 .venv/bin/python -m pytest -q          # tests/, backend/tests/
-cd frontend && npm ci && npm test && npm run check   # archived app UI (Node 20)
+cd frontend && npm ci && npm test && npm run check   # archived app UI (Node 22)
 ```
 
 CI runs the same commands on Python 3.9 and 3.12. Please add tests for

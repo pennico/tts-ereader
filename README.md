@@ -488,7 +488,7 @@ cd frontend && npm ci && npm test && npm run check   # archived app UI
 
 As of 2026-10-17: 237 tests for the CLI tools and the archived backend, 55
 frontend tests. CI runs all of them on every PR
-(Python 3.9 and 3.12, Node 20). `backend/tests/unit/test_benchmark_profile.py`
+(Python 3.9 and 3.12, Node 22). `backend/tests/unit/test_benchmark_profile.py`
 reads `/proc` and only passes on Linux.
 
 ## Project structure
