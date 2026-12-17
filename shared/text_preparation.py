@@ -268,23 +268,34 @@ def parse_lines(prepared):
     return lines
 
 
+# A sentence ends at . ! ? or … , maybe followed by a closing quote
+# (same set as ends_sentence). C230: "…" was missing, so lines with
+# Saramago's ellipses stayed one long piece.
+_SENTENCE_SPLIT = re.compile(r"(?<=[.!?…])\s+|(?<=[.!?…][»”\"])\s+")
+
+
 def split_long_narration(lines, max_chars=300):
-    """Split long narration lines at sentence boundaries for finer highlighting."""
+    """Split long lines at sentence boundaries for finer highlighting.
+
+    Dialogue lines are split too (C230): each piece keeps the line's
+    speaker and gender, so the voice does not change. A line without a
+    sentence boundary stays whole.
+    """
     out = []
     for speaker, gender, text in lines:
-        if speaker or len(text) <= max_chars:
+        if len(text) <= max_chars:
             out.append((speaker, gender, text))
             continue
-        sentences = re.split(r"(?<=[.!?])\s+", text)
+        sentences = _SENTENCE_SPLIT.split(text)
         buf = ""
         for sentence in sentences:
             if buf and len(buf) + len(sentence) > max_chars:
-                out.append((None, None, buf.strip()))
+                out.append((speaker, gender, buf.strip()))
                 buf = sentence
             else:
                 buf = (buf + " " + sentence).strip()
         if buf:
-            out.append((None, None, buf.strip()))
+            out.append((speaker, gender, buf.strip()))
     return out
 
 

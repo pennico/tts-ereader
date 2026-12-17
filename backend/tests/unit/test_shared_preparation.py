@@ -80,10 +80,30 @@ def test_split_long_narration_splits_at_sentences():
     assert all(len(t) <= 300 for _s, _g, t in out)
 
 
-def test_split_long_narration_keeps_dialogue_intact():
+def test_split_long_narration_keeps_unbreakable_dialogue_intact():
     long_dialogue = "x" * 400
     out = tp.split_long_narration([("MADONNA", "f", long_dialogue)])
     assert out == [("MADONNA", "f", long_dialogue)]
+
+
+def test_split_long_narration_splits_long_dialogue_keeping_voice():
+    # C230: long dialogue lines are split at sentences too; every piece
+    # keeps the speaker and gender, so the voice does not change.
+    dialogue = "Questa è una frase del dialogo. " * 15  # > 300 chars
+    out = tp.split_long_narration([("MADONNA", "f", dialogue.strip())])
+    assert len(out) > 1
+    assert all((s, g) == ("MADONNA", "f") for s, g, _t in out)
+    assert all(len(t) <= 300 for _s, _g, t in out)
+    assert " ".join(t for _s, _g, t in out) == dialogue.strip()
+
+
+def test_split_long_narration_splits_at_ellipsis_and_closing_quote():
+    # C230: "…" ends a sentence, also before a closing quote.
+    a = "Prima parte che non finisce mai" + " e poi continua" * 12 + "…"
+    b = "«Seconda parte" + " e ancora avanti" * 12 + ".»"
+    c = "Terza parte" + " fino alla fine" * 12 + "."
+    out = tp.split_long_narration([(None, None, f"{a} {b} {c}")])
+    assert [t for _s, _g, t in out] == [a, b, c]
 
 
 # ── language handling (AC-403, AC-407) ──────────────────────────────────────
