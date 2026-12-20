@@ -8,7 +8,7 @@
 ```
 backend/app/        FastAPI: api/ (library, reader, prepare, tts), engines/
                     (base, gemini, edge_tts, factory), services/, core/
-frontend/src/       Svelte 4 + Vite + TS: pages/, components/, services/,
+frontend/src/       Svelte 5 + Vite + TS: pages/, components/, services/,
                     stores/, utils/
 shared/             text_preparation + voice_cast, shared by v0 CLIs and the app
 tests/              v0 unit tests + synthetic EPUB fixture generator

@@ -1,0 +1,12 @@
+# Dependency updates for the GitHub Actions in .github/workflows (pinned by commit SHA, the tag in a comment):
+# one grouped pull request a month. Python pins live in requirements.lock, which Dependabot does not read: the
+# Dependency audit workflow (pip-audit) covers them. npm security updates for frontend/ are a repository setting.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]

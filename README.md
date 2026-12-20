@@ -329,6 +329,14 @@ runs are resumable across days (issue #17):
     short and follows silence (and the start click only when silence
     follows it), so a take that ends mid-speech keeps its last word.
   Untested by ear so far: listen to the first chapter built with it.
+- **Pronunciation hints** (C404, 2026-12-08): words Gemini stresses or
+  reads wrong can be respelled in the text sent to Gemini only, e.g. the
+  stressed vowel as an accent (`procedere<TAB>procèdere`). One hint per
+  line in `<work-dir>/pronunciation.tsv` (or `--pronunciation FILE`);
+  whole words, case-insensitive, `#` comments. The EPUB text, the
+  highlighting and the segment cache keys stay on the book text, so
+  adding a hint never re-buys a line already read; it applies to lines
+  read from then on. Code: `shared/pronunciation.py`.
 - **Quota ledger** (issue #25): every run appends its measured
   request/token counts (from the API responses' `usageMetadata`) to
   `out/quota_ledger.json` — on success, quota abort, and failure
@@ -480,7 +488,7 @@ cd frontend && npm ci && npm test && npm run check   # archived app UI
 
 As of 2026-10-17: 237 tests for the CLI tools and the archived backend, 55
 frontend tests. CI runs all of them on every PR
-(Python 3.9 and 3.12, Node 20). `backend/tests/unit/test_benchmark_profile.py`
+(Python 3.9 and 3.12, Node 22). `backend/tests/unit/test_benchmark_profile.py`
 reads `/proc` and only passes on Linux.
 
 ## Project structure
@@ -521,6 +529,12 @@ see [CONTRIBUTING.md](CONTRIBUTING.md).
 ## License
 
 MIT, see [LICENSE](LICENSE).
+
+The MIT licence covers this repository's own code. Dependencies are not part of
+it: pip installs them under their own licences. One runtime dependency,
+[mutagen](https://github.com/quodlibet/mutagen) (reads MP3 durations), is
+GPL-2.0-or-later, so anything you distribute that includes it, such as a
+built Docker image, must also meet the GPL's terms for that part.
 
 ## Contributing and security
 

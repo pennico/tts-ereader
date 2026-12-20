@@ -26,7 +26,7 @@ the test suite: all tests use mocked engines.
 ```bash
 .venv/bin/ruff check .
 .venv/bin/python -m pytest -q          # tests/, backend/tests/
-cd frontend && npm ci && npm test && npm run check   # archived app UI (Node 20)
+cd frontend && npm ci && npm test && npm run check   # archived app UI (Node 22)
 ```
 
 CI runs the same commands on Python 3.9 and 3.12. Please add tests for
@@ -40,6 +40,16 @@ Gemini requests in CI.
 changing a dependency, update all three
 (`uv pip compile requirements.txt -o requirements.lock`). No new runtime
 dependency without a reason in the PR description.
+
+The `Dependency audit` workflow (`.github/workflows/audit.yml`) runs
+`pip-audit` on `requirements.lock` on every push and pull request and weekly,
+and fails on any known advisory. Fix it by moving the pin
+(`uv pip compile requirements.txt -o requirements.lock --upgrade-package
+<name>`, then the tests); an advisory that cannot be fixed yet is accepted by
+adding its id to `ACCEPTED` in that workflow and the reason to SECURITY.md.
+Locally: `pip-audit -r requirements.lock --no-deps --disable-pip`. GitHub
+Actions are pinned by commit SHA (the tag in a comment); Dependabot proposes
+their updates monthly (`.github/dependabot.yml`).
 
 ## Ground rules
 
