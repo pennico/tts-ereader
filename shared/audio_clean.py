@@ -16,6 +16,13 @@ sample, after >= 130 ms of silence. Heard as a crash at every request
 join; the single-run trim below kept it because the 30 ms gap is not
 the required silence.
 
+Since about 2026-12-10 gemini-3.8-flash-tts ends its responses the same
+two-part way, but only 0-30 ms after the last word (measured on
+Lucidità, 2026-12-23: 467 of 1629 cached takes), so no silence marks
+where the burst starts. noise_tail_start() finds it by its sound: loud
+and hissy (median 46 zero crossings per 10 ms; speech that loud has 9,
+at most 28 above RMS 10000).
+
 clean_pcm() trims both, normalizes the leading/trailing silence around
 the speech, and applies short fades so segments can be concatenated
 with a silence gap without clicks.
@@ -43,6 +50,9 @@ SPEECH_RMS = 1500          # windows above this count as speech
 TARGET_SPEECH_RMS = 3600   # median speech RMS of Lucidità Capitolo 1-2
 MAX_GAIN_DB = 6.0
 PEAK_LIMIT = 30000
+# End burst right after the last word (noise_tail_start).
+NOISE_RMS = 8000       # the burst is far louder than the speech around it
+NOISE_CROSSINGS = 30   # zero crossings per 10 ms window (1.5 kHz and up)
 CLICK_MAX_MS = 50
 CLICK_QUIET_MS = 20   # silence the click must be followed by
 
@@ -80,6 +90,28 @@ def tail_burst_start(rms: list) -> int:
         if n - k > BURST_MAX_MS // 10 + need:
             break                   # loud zone too long: speech
     return n
+
+
+def noise_tail_start(pcm: bytes, rms: list, win: int, sample_width: int) -> int:
+    """Index of the first window of an end burst that follows the speech
+    without a silence, or len(rms).
+
+    Only for a take that ends loud, and only when the noise is at most
+    BURST_MAX_MS long. The window before the first noisy one goes too:
+    the burst usually starts inside it.
+    """
+    n = len(rms)
+    if n == 0 or rms[-1] <= THRESH_LOUD:
+        return n
+    longest = BURST_MAX_MS // 10
+    start = n
+    for k in range(n - 1, max(-1, n - 2 - longest), -1):
+        if (rms[k] >= NOISE_RMS and audioop.cross(
+                pcm[k * win:(k + 1) * win], sample_width) >= NOISE_CROSSINGS):
+            start = k
+    if start == n or n - start > longest:
+        return n
+    return max(0, start - 1)
 
 
 def speech_level(pcm: bytes, sample_width: int = 2, rate: int = 24000) -> float:
@@ -123,12 +155,19 @@ def clean_pcm(pcm: bytes, sample_width: int = 2, rate: int = 24000) -> bytes:
     # silence, keeping at most KEEP_TAIL_MS of quiet after the last
     # speech window.
     i = tail_burst_start(rms)
+    pad = 0
+    k = noise_tail_start(pcm, rms, win, sample_width)
+    if k < i:                       # the burst sits right behind the speech
+        i = k
+        pad = max(1, KEEP_TAIL_MS // 10)
     q = i
     while q > 0 and rms[q - 1] <= THRESH_QUIET:
         q -= 1                      # back to the end of speech
     if q == 0:
         return b""                  # no speech in this response at all
     end = min(i, q + max(1, KEEP_TAIL_MS // 10))
+    # The usual silence after the last word, where the burst left none.
+    pad = max(0, pad - (end - q))
 
     # Head: skip a click in the first 50 ms, then keep KEEP_LEAD_MS of
     # the leading silence.
@@ -154,4 +193,4 @@ def clean_pcm(pcm: bytes, sample_width: int = 2, rate: int = 24000) -> bytes:
     for k in range(min(fade, len(samples) // 2)):
         samples[k] = int(samples[k] * k / fade)
         samples[-1 - k] = int(samples[-1 - k] * k / fade)
-    return struct.pack("<%dh" % len(samples), *samples)
+    return struct.pack("<%dh" % len(samples), *samples) + b"\x00" * (pad * win)
