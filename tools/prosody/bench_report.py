@@ -97,6 +97,8 @@ def add_args(p):
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--title", default="Voice benchmark")
     p.add_argument("--no-clips", action="store_true")
+    p.add_argument("--reference-chapters", default="",
+                   help="comma-separated chapters that make the reference profile (default: all)")
     p.add_argument("--note", type=Path, help="HTML fragment shown on the comparison page under the summary")
 
 
@@ -211,7 +213,8 @@ def distances(stats: dict, voice: str) -> dict:
             per[st["area"]].append(abs(st["voice"][voice]["z"]))
     areas = {a: float(np.median(v)) for a, v in per.items()}
     overall = float(np.median(list(areas.values()))) if areas else math.nan
-    return {"areas": areas, "overall": overall, "n": {a: len(v) for a, v in per.items()}}
+    mean = float(np.mean(list(areas.values()))) if areas else math.nan
+    return {"areas": areas, "overall": overall, "mean": mean, "n": {a: len(v) for a, v in per.items()}}
 
 
 def poisson_ci(k: int, n: int) -> tuple[float, float, float]:
@@ -269,7 +272,7 @@ def chart(stats: dict, voices: list[str], labels: dict, dst: Path, keys: list[st
         ax.set_ylim(-0.7, len(voices) - 0.3)
         ax.invert_yaxis()
         title = KEY[k][1] if k in KEY else k[2:]
-        ax.set_title(title + ("" if st["verdict"].startswith("useful") else "  (not useful)"), fontsize=8)
+        ax.set_title(title + ("" if st["verdict"].startswith("useful") else f'  ({st["verdict"]})'), fontsize=8)
         ax.tick_params(axis="x", labelsize=7)
     for ax in list(axes.flat)[len(keys):]:
         ax.axis("off")
@@ -324,6 +327,12 @@ def run(a) -> int:
         if rj and v in voices:
             voices[v]["render"] = json.loads(rj[0].read_text(encoding="utf-8"))
     ref, same = a.reference, a.same_text
+    if a.reference_chapters:
+        keep = set(a.reference_chapters.split(","))
+        dropped = sorted(set(voices[ref]["chapters"]) - keep)
+        voices[ref]["blocks"] = [b for b in voices[ref]["blocks"] if b["chapter"] in keep]
+        voices[ref]["chapters"] = {c: x for c, x in voices[ref]["chapters"].items() if c in keep}
+        voices[ref]["dropped"] = dropped
     compare = [v for v in voices if v not in (ref, same)]
     stats = statistics(voices, ref, same, compare)
     a.out.mkdir(parents=True, exist_ok=True)
@@ -377,25 +386,25 @@ def run(a) -> int:
         b.append(f'<h2>The reference voice, in words</h2><div class="desc">{"".join(f"<p>{html.escape(x)}</p>" for x in desc.splitlines() if x.strip())}</div>'
                  f'<p><a href="voice-{ref}.html">The reference profile in numbers</a></p>')
     head = "".join(f"<th>{a_}</th>" for a_ in AREAS)
-    b.append(f'<h2>Distance to Gemini</h2><table><tr><th class="l">voice</th><th>overall</th>{head}'
-             '<th>stress suspects per 1000 words (95 % CI)</th><th>speed (x real time)</th></tr>')
+    b.append(f'<h2>Distance to Gemini</h2><table><tr><th class="l">voice</th><th>overall (median of areas)</th><th>mean of areas</th>{head}'
+             '<th>stress suspects per 1000 words (95 % CI)</th><th>render speed (x real time, 3 shared CPUs, other jobs running)</th></tr>')
     for v in [same] + compare:
         d = dist[v]
         cells = "".join(f'<td class="{zcls(d["areas"].get(x, math.nan))}">{fmt("", d["areas"].get(x, math.nan))}</td>' for x in AREAS)
         s = srate[v]
         r = voices[v].get("render") or {}
         b.append(f'<tr><td class="l"><a href="voice-{v}.html">{html.escape(labels[v])}</a></td>'
-                 f'<td class="{zcls(d["overall"])}"><b>{fmt("", d["overall"])}</b></td>{cells}'
+                 f'<td class="{zcls(d["overall"])}"><b>{fmt("", d["overall"])}</b></td><td class="{zcls(d["mean"])}">{fmt("", d["mean"])}</td>{cells}'
                  f'<td>{s["rate"]:.1f} ({s["lo"]:.1f}-{s["hi"]:.1f}), {s["suspects"]}/{s["tested"]}</td>'
                  f'<td>{r.get("speed_x", "–")}</td></tr>')
     s = srate[ref]
-    b.append(f'<tr><td class="l"><a href="voice-{ref}.html">{labels[ref]}</a></td><td colspan="{len(AREAS) + 1}" class="dim">reference</td>'
+    b.append(f'<tr><td class="l"><a href="voice-{ref}.html">{labels[ref]}</a></td><td colspan="{len(AREAS) + 2}" class="dim">reference</td>'
              f'<td>{s["rate"]:.2f} ({s["lo"]:.2f}-{s["hi"]:.2f}), {s["suspects"]}/{s["tested"]}</td><td>–</td></tr></table>')
     if a.note:
         b.append(a.note.read_text(encoding="utf-8"))
     b.append("<p>Gemini on the benchmark text is the yardstick, so its own distance is 0. "
              "The stress check cannot judge homographs that the dictionary allows both ways "
-             "(e.g. <i>attacchino</i>): those need an ear or the listening model (C393).</p>")
+             "(e.g. <i>attacchino</i>): those need an ear or a listening model.</p>")
     if clips:
         b.append("<h2>The same lines</h2><table><tr><th class='l'>voice</th>" + "".join(f"<th>{c}</th>" for c in clip_ids) + "</tr>")
         for v in [same] + compare:
@@ -470,7 +479,9 @@ def method_note(voices: dict, ref: str, same: str, stats: dict) -> str:
             renders.append(f'<li>{html.escape(v)}: {html.escape(json.dumps(r["versions"]))}, {r["threads"]} threads, '
                            f'{r["audio_s"]:.0f} s audio in {r["wall_s"]:.0f} s (+{r["load_s"]:.0f} s load). {html.escape(lic)}</li>')
     nch = next(iter(stats.values()))["n_ch"] if stats else 0
-    return (f'<details><summary><b>Method, versions, licences</b></summary><ul>'
+    drop = voices[ref].get("dropped")
+    dropped = (f'<li>Left out of the reference: {", ".join(drop)}.</li>' if drop else "")
+    return (f'<details><summary><b>Method, versions, licences</b></summary><ul>{dropped}'
             f'<li>Reference: {html.escape(ref)}, {len(voices[ref]["blocks"])} blocks in {len(voices[ref]["chapters"])} chapters '
             f'({nch} with at least {MIN_BLOCKS} blocks count for the chapter spread). {html.escape(LICENCES["gemini"])}</li>'
             f'<li>Blocks: whole lines, at least {voices[ref]["block_s"]:.0f} s. Pauses: gaps of at least {voices[ref]["pause_s"]} s '
@@ -499,7 +510,7 @@ def voice_page(a, v, voices, stats, dist, srate, clips, labels, same) -> str:
     if clips:
         b.append("<p>" + "".join(f'{c}: <audio controls preload="none" src="media/{n}"></audio>' for c, n in clips.items()) + "</p>")
     words = ", ".join(f"{w} ×{n}" if n > 1 else w for w, n in srate["words"].most_common()) or "none"
-    b.append(f'<p>Stress check (C391 rule): {srate["suspects"]} suspects in {srate["tested"]} tested words '
+    b.append(f'<p>Stress check (stress rule S): {srate["suspects"]} suspects in {srate["tested"]} tested words '
              f'({srate["rate"]:.1f} per 1000, 95 % CI {srate["lo"]:.1f}-{srate["hi"]:.1f}): {html.escape(words)}.</p>')
     rows = ['<table><tr><th class="l">number</th><th>this voice (block SD)</th><th>Gemini, same text</th>'
             '<th>Gemini book: median (10th-90th pct of chapters)</th><th>distance</th><th class="l">noise test</th></tr>']

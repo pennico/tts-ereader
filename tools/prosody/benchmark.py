@@ -11,7 +11,7 @@ A reading is cut into blocks of about one minute (whole lines). Every block gets
        speaking rate, articulation rate, pauses inside lines (between-line pauses
        are made by the pipeline, so they are not counted), pauses at commas, and
        the aligner's confidence
-  s.*  stress, from report.py's stress rule (C391): how often the syllable that
+  s.*  stress, from report.py's stress rule (S): how often the syllable that
        should be stressed beats its neighbours, and suspects per 1000 words
   e.*  openSMILE eGeMAPS v02 functionals (88: pitch, loudness, rhythm, voice
        quality, spectrum); optional install, see README
@@ -194,6 +194,17 @@ def stress_features(scored: list[dict], suspects: list[dict], t0: float, t1: flo
 
 # ---------------------------------------------------------------- e.* and n.*
 
+def safe_extract(tgz: Path, dst: Path):
+    """Unpack a tarball of plain files and folders that all stay inside dst."""
+    import tarfile
+    root = dst.resolve()
+    with tarfile.open(tgz) as t:
+        for mem in t.getmembers():
+            if not (mem.isfile() or mem.isdir()) or not (root / mem.name).resolve().is_relative_to(root):
+                raise ValueError(f"{tgz}: unexpected member {mem.name}")
+        t.extractall(dst)
+
+
 class Egemaps:
     """openSMILE eGeMAPS v02 functionals (audEERING research licence: private,
     non-commercial use; an optional install, never a dependency)."""
@@ -214,17 +225,16 @@ class Naturalness:
     DNS-Challenge repo, CC BY 4.0) and Distill-MOS (MIT), all on 16 kHz windows."""
 
     def __init__(self, models_dir: Path, threads: int):
-        import tarfile
-
         import onnxruntime as ort
         import torch
         self.torch = torch
         torch.set_num_threads(threads)
         tgz = pinned(models_dir, "speechmos")
-        src = tgz.parent / "SpeechMOS-1.2.0"
+        # unpacked fresh from the checked tarball into a folder named by its hash
+        dst = tgz.parent / ("speechmos-" + MODELS["speechmos"][1][:12])
+        src = dst / "SpeechMOS-1.2.0"
         if not src.exists():
-            with tarfile.open(tgz) as t:
-                t.extractall(tgz.parent, filter="data")
+            safe_extract(tgz, dst)
         sys.path.insert(0, str(src))
         from speechmos.utmos22.strong.model import UTMOS22Strong
         self.utmos = UTMOS22Strong()
@@ -329,10 +339,14 @@ def cmd_measure(a) -> int:
             print("openSMILE not installed: e.* left out (pip install opensmile; see README)", file=sys.stderr)
     nat = None if a.no_naturalness else Naturalness(a.models_dir, a.threads)
     out = {"voice": a.voice, "block_s": a.block, "pause_s": PAUSE_S, "blocks": [], "chapters": {},
-           "versions": {"opensmile": ege.version if ege else None, **(nat.versions if nat else {})}}
+           "naturalness_every": {}, "versions": {"opensmile": ege.version if ege else None, **(nat.versions if nat else {})}}
     if a.resume and a.out.exists():  # keep the chapters a stopped run finished
         old = json.loads(a.out.read_text(encoding="utf-8"))
+        for k in ("voice", "block_s", "pause_s", "versions"):
+            if old.get(k) != out[k]:
+                raise SystemExit(f"--resume: {a.out} was made with another {k} ({old.get(k)!r}); start a new file")
         out["chapters"] = old["chapters"]
+        out["naturalness_every"] = old.get("naturalness_every", {})
         out["blocks"] = [b for b in old["blocks"] if b["chapter"] in old["chapters"]]
     for ch in chapters:
         if ch in out["chapters"]:
@@ -352,6 +366,7 @@ def cmd_measure(a) -> int:
             if nat and bi % a.naturalness_every == 0:
                 f.update(nat(windows(audio, t0, t1)))
             out["blocks"].append(f)
+        out["naturalness_every"][ch] = a.naturalness_every if nat else 0
         out["chapters"][ch] = {"blocks": len(blocks), "duration": round(lines[-1]["end"], 1), **st_info}
         print(f"{a.voice} {ch}: {len(blocks)} blocks, stress {st_info['suspects']}/{st_info['tested']}",
               file=sys.stderr, flush=True)

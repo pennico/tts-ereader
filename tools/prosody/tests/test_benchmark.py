@@ -182,3 +182,22 @@ def test_cut_keeps_the_first_lines_and_their_alignment(tmp_path):
     dur = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
                                 str(tmp_path / "v" / "ch901" / "audio.mp3")], capture_output=True, text=True).stdout)
     assert dur == pytest.approx(timed[1]["end"] + 0.3, abs=0.1)
+
+
+def test_safe_extract_refuses_paths_outside(tmp_path):
+    import io
+    import tarfile
+    for name, ok in (("SpeechMOS-1.2.0/a.py", True), ("../evil.py", False)):
+        tgz = tmp_path / "t.tar.gz"
+        with tarfile.open(tgz, "w:gz") as t:
+            info = tarfile.TarInfo(name)
+            info.size = 3
+            t.addfile(info, io.BytesIO(b"x=1"))
+        dst = tmp_path / ("ok" if ok else "bad")
+        if ok:
+            benchmark.safe_extract(tgz, dst)
+            assert (dst / name).read_text() == "x=1"
+        else:
+            with pytest.raises(ValueError):
+                benchmark.safe_extract(tgz, dst)
+            assert not (tmp_path / "evil.py").exists()

@@ -115,7 +115,7 @@ A reading is cut into blocks of about one minute (whole lines). Per block:
   0.2 s *inside* lines (between-line pauses are inserted by the pipeline, so
   they say nothing about the voice), share of commas with a pause, gap at a full
   stop, pauses where the text has no punctuation, and the aligner's confidence.
-- **Stress** (`s.*`), the C391 rule above: how often the expected stressed
+- **Stress** (`s.*`), the stress rule (S) above: how often the expected stressed
   syllable beats its neighbours, and stress suspects (per voice, with an exact
   95 % Poisson interval).
 - **eGeMAPS v02 functionals** (`e.*`, 88 numbers from openSMILE): pitch level,
@@ -124,6 +124,9 @@ A reading is cut into blocks of about one minute (whole lines). Per block:
   DNSMOS P.835 (signal, background, overall) and P.808, Distill-MOS. All are
   trained on English ratings: here they rank voices against each other and do
   not give absolute scores. DNSMOS mainly guards against noise and artefacts.
+  On a long book `--naturalness-every N` scores every Nth block only (block 0
+  of each chapter always), so those chapter values rest on fewer blocks; the
+  output records N per chapter.
 
 ## Noise test
 
@@ -193,6 +196,9 @@ Without it the `e.*` numbers are left out.
     benchmark.py report F/*.json --reference gemini-book --same-text gemini-sametext \
         --voice-dir gemini-book=WORK --voice-dir gemini-sametext=V/gemini-sametext --voice-dir pocket=V/pocket \
         --description description.txt --out REPORT
+
+`--reference-chapters` limits the reference profile to some chapters, e.g. when
+part of a book was read differently (see the report's method notes).
 
 A new voice later needs only its render, `check.py measure`, `benchmark.py
 measure` and the report; the reference files are reused.
