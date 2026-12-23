@@ -126,7 +126,7 @@ def stress_suspects(m: dict) -> tuple[list[dict], dict]:
     else:
         spread = np.array([0.42, 3.3, 4.4])
 
-    out, per_word, worst = [], collections.defaultdict(list), {}
+    out, per_word, worst, scored = [], collections.defaultdict(list), {}, []
     for w, per_e in items:
         worst_by_e = []
         for e, pairs in per_e:
@@ -138,6 +138,7 @@ def stress_suspects(m: dict) -> tuple[list[dict], dict]:
         c, e, o, d, ds, di = max(worst_by_e)
         key = w["w"].lower()
         per_word[key].append(c)
+        scored.append({"t0": w["t0"], "c": round(c, 3)})
         rec = {"kind": "S", "w": w["w"], "line": w["line"], "t0": w["t0"], "t1": w["t1"],
                "src": w["src"], "syl": w["syl"], "expected": e, "heard": o,
                "dur_ratio": round(math.exp(-d), 2), "st": round(-ds, 1), "db": round(-di, 1),
@@ -146,7 +147,7 @@ def stress_suspects(m: dict) -> tuple[list[dict], dict]:
             out.append(rec)
         if key not in worst or c < worst[key]["c"]:
             worst[key] = rec
-    return out, {"tested": len(items), "per_word": per_word, "worst": worst,
+    return out, {"tested": len(items), "per_word": per_word, "worst": worst, "scored": scored,
                  "spread": spread.round(2).tolist()}
 
 
