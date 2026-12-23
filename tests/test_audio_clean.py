@@ -102,6 +102,35 @@ def test_short_word_after_a_comma_pause_is_not_a_burst():
     assert len(out) >= len(_tone(1000) + _quiet(60) + _tone(200))
 
 
+def test_end_burst_right_after_the_last_word_is_cut():
+    """gemini-3.8-flash-tts since 2026-12-10: the two-part burst follows
+    the speech after 0-30 ms, too short a silence for the older check."""
+    for gap in (0, 20, 30):
+        pcm = (_quiet(200) + _tone(1000) + _quiet(gap)
+               + _burst(40, 22000) + _quiet(30) + _burst(90, 23000))
+        out = clean_pcm(pcm, WIDTH, RATE)
+        # speech whole (but for the 10 ms the burst may start in), then
+        # the usual 120 ms of silence instead of the noise
+        assert len(_quiet(100) + _tone(990) + _quiet(110)) <= len(out)
+        assert len(out) <= len(_quiet(110) + _tone(1000) + _quiet(130))
+        assert audioop.rms(out[-RATE * WIDTH * 100 // 1000:], WIDTH) < 100
+        assert audioop.max(out, WIDTH) <= 8000
+
+
+def test_loud_voice_at_the_end_is_not_taken_for_the_burst():
+    # As loud as the burst, but a voice: few zero crossings.
+    pcm = _quiet(200) + _tone(1000, amp=20000) + _quiet(20) + _tone(120, amp=20000)
+    out = clean_pcm(pcm, WIDTH, RATE)
+    assert len(out) >= len(_tone(1000) + _quiet(20) + _tone(120))
+
+
+def test_soft_hiss_at_the_end_is_speech():
+    # A final "s": hissy, but nowhere near the burst's level.
+    pcm = _quiet(200) + _tone(1000) + _burst(120, 3000)
+    out = clean_pcm(pcm, WIDTH, RATE)
+    assert len(out) >= len(_tone(1000) + _burst(120))
+
+
 def test_match_level_brings_takes_to_the_target():
     for amp in (3000, 8000):
         out = match_level(_quiet(100) + _tone(800, amp=amp) + _quiet(100), WIDTH, RATE)
