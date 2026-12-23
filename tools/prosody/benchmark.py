@@ -330,7 +330,13 @@ def cmd_measure(a) -> int:
     nat = None if a.no_naturalness else Naturalness(a.models_dir, a.threads)
     out = {"voice": a.voice, "block_s": a.block, "pause_s": PAUSE_S, "blocks": [], "chapters": {},
            "versions": {"opensmile": ege.version if ege else None, **(nat.versions if nat else {})}}
+    if a.resume and a.out.exists():  # keep the chapters a stopped run finished
+        old = json.loads(a.out.read_text(encoding="utf-8"))
+        out["chapters"] = old["chapters"]
+        out["blocks"] = [b for b in old["blocks"] if b["chapter"] in old["chapters"]]
     for ch in chapters:
+        if ch in out["chapters"]:
+            continue
         m = json.loads((a.measure_dir / f"{ch}.json").read_text(encoding="utf-8"))
         audio = decode(a.voice_dir / ch / "audio.mp3")
         lines = m["lines"]
@@ -343,7 +349,7 @@ def cmd_measure(a) -> int:
             f.update(stress_features(scored, suspects, t0, t1))
             if ege:
                 f.update(ege(audio[int(t0 * SR):int(t1 * SR)]))
-            if nat:
+            if nat and bi % a.naturalness_every == 0:
                 f.update(nat(windows(audio, t0, t1)))
             out["blocks"].append(f)
         out["chapters"][ch] = {"blocks": len(blocks), "duration": round(lines[-1]["end"], 1), **st_info}
@@ -378,6 +384,9 @@ def main(argv=None) -> int:
     p.add_argument("--threads", type=int, default=int(os.environ.get("BENCH_THREADS", "3")))
     p.add_argument("--no-egemaps", action="store_true")
     p.add_argument("--no-naturalness", action="store_true")
+    p.add_argument("--naturalness-every", type=int, default=1, metavar="N",
+                   help="score naturalness on every Nth block only (the slow part; a long book needs fewer)")
+    p.add_argument("--resume", action="store_true", help="keep chapters already in --out")
     p = sub.add_parser("report", help="per-voice pages and the comparison page")
     from bench_report import add_args
     add_args(p)

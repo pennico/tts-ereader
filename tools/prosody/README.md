@@ -98,3 +98,101 @@ Whisper model (about 1.6 GB, Hugging Face cache).
 `WORK` is a book-daily `work/` folder (or a copy of its `chNNN/*.xhtml`,
 `*.smil`, `batches.json` and `audio.mp3`). A 35-minute chapter takes about a
 minute to align on an M3 and a few minutes with Whisper.
+
+# Voice benchmark
+
+One repeatable report per voice that says in numbers how a reading sounds, so a
+new voice can be compared with the reference (the Gemini reading the owner
+likes). `benchmark.py` measures, `bench_report.py` writes the pages,
+`render_local.py` reads the benchmark text with a local engine.
+
+## What is measured
+
+A reading is cut into blocks of about one minute (whole lines). Per block:
+
+- **Pace and pauses** (`t.*`), from `check.py measure`'s letter alignment:
+  words per minute and syllables per second while speaking, pauses of at least
+  0.2 s *inside* lines (between-line pauses are inserted by the pipeline, so
+  they say nothing about the voice), share of commas with a pause, gap at a full
+  stop, pauses where the text has no punctuation, and the aligner's confidence.
+- **Stress** (`s.*`), the C391 rule above: how often the expected stressed
+  syllable beats its neighbours, and stress suspects (per voice, with an exact
+  95 % Poisson interval).
+- **eGeMAPS v02 functionals** (`e.*`, 88 numbers from openSMILE): pitch level,
+  range and movement, loudness, rhythm, voice quality, spectrum.
+- **Naturalness** (`n.*`) on three 9 s windows per block: UTMOS22 strong,
+  DNSMOS P.835 (signal, background, overall) and P.808, Distill-MOS. All are
+  trained on English ratings: here they rank voices against each other and do
+  not give absolute scores. DNSMOS mainly guards against noise and artefacts.
+
+## Noise test
+
+Every number is first checked for how much it moves on its own. For the
+reference, a chapter's value is the duration-weighted mean of its blocks; the
+chapter-to-chapter SD (chapters with at least 5 blocks) is how much the number
+moves within one voice. Over the voices that read the benchmark text (the
+reference included) a one-way ANOVA on block values gives the spread between
+voices (corrected for block noise) and within a voice. A number is
+
+- **not useful** when it moves more between the reference's chapters than
+  between voices;
+- **unproven** when the voices do not differ beyond block noise (p ≥ 0.001) on
+  the audio there is: a longer benchmark text may settle it;
+- **useful** when it tells voices apart over a whole reading;
+- **useful per minute** when one minute of audio already tells them apart.
+
+Only useful numbers enter the distances: z = (voice − reference on the same
+text) / the SD that difference would have from noise alone (chapter SD plus
+block noise over both block counts). An area's distance is the median |z| of
+its numbers, the overall distance the median over the areas (pace, pauses,
+melody, loudness, rhythm, voice quality, timbre, stress, naturalness, clarity),
+so the 88 eGeMAPS numbers do not outvote the rest. Under 2 = like the
+reference, 2-4 = different, over 4 = very different.
+
+## Setup (server, CPU)
+
+    python3 -m venv VENV
+    VENV/bin/pip install -r requirements-bench.txt --extra-index-url https://download.pytorch.org/whl/cpu
+    VENV/bin/pip install opensmile==2.6.0   # optional, see licence below
+
+Model files go into a folder given as `--models-dir` (or `VOICE_BENCH_MODELS`);
+`benchmark.py` checks each against its pinned sha256 before use:
+
+| file | from | sha256 |
+|---|---|---|
+| `utmos22/utmos22_strong_step7459_v1.pt` | github.com/tarepan/SpeechMOS releases v1.0.0 (MIT) | `38aa51ab…e9bff` |
+| `utmos22/SpeechMOS-v1.2.0.tar.gz` | github.com/tarepan/SpeechMOS archive v1.2.0 (MIT) | `bd1af5a6…03754` |
+| `dnsmos/sig_bak_ovr.onnx` | microsoft/DNS-Challenge @591184a, DNSMOS/DNSMOS (MIT code, CC BY 4.0) | `269fbebd…f6edd` |
+| `dnsmos/model_v8.onnx` | same folder | `9246480c…e91` |
+
+Distill-MOS ships its weights in the wheel. Kokoro needs `kokoro-v1.0.onnx`
+(`beb0d184…f0df3a`) and `voices-v1.0.bin` (`bca610b8…fbf7d`) from
+kokoro-onnx's release model-files-v1.1; Pocket TTS downloads its Italian
+weights from Hugging Face (set `HF_HOME`). The letter alignment uses the
+prosody venv above (MMS_FA, 1.2 GB in the torch hub cache, `TORCH_HOME`).
+
+**openSMILE licence:** the `opensmile` package (code and bundled binary) is
+under audEERING's research licence: personal, non-commercial use only, and
+features extracted with it may not be used in a product. It is therefore an
+optional install that you make yourself; nothing of it is in this repository.
+Without it the `e.*` numbers are left out.
+
+## Use
+
+    # the benchmark text: the first lines of a measured book chapter
+    benchmark.py lines MEASURE/ch002.json --first 37 --out lines.json
+    # a local voice
+    render_local.py --engine pocket --voice giovanni --model italian --lines lines.json --chapter ch002 --out V/pocket
+    check.py measure V/pocket/ch002 --lexicon lexicon-it.json --out M/pocket/ch002.json     # prosody venv
+    benchmark.py measure V/pocket --measure-dir M/pocket --voice pocket --out F/pocket.json
+    # the reference on the same text, and on the whole book
+    benchmark.py cut WORK MEASURE/ch002.json --first 37 --out V/gemini-sametext --measure-out M/gemini-sametext/ch002.json
+    benchmark.py measure V/gemini-sametext --measure-dir M/gemini-sametext --voice gemini-sametext --out F/gemini-sametext.json
+    benchmark.py measure WORK --measure-dir MEASURE --voice gemini-book --out F/gemini-book.json --naturalness-every 2
+    # pages
+    benchmark.py report F/*.json --reference gemini-book --same-text gemini-sametext \
+        --voice-dir gemini-book=WORK --voice-dir gemini-sametext=V/gemini-sametext --voice-dir pocket=V/pocket \
+        --description description.txt --out REPORT
+
+A new voice later needs only its render, `check.py measure`, `benchmark.py
+measure` and the report; the reference files are reused.

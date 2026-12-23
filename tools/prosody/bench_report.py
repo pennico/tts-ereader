@@ -10,8 +10,10 @@ Statistics (README "Voice benchmark"):
                      and within a voice (sd_within). A number is "useful" when
                      sd_between is larger than the reference's chapter-to-chapter SD
                      and the F test gives p < P_MAX; "useful per minute" when it is
-                     also larger than sd_within. Everything else is "not useful" and
-                     stays out of the distances.
+                     also larger than sd_within. "Not useful" when the reference's
+                     chapters move more; "unproven" when the voices do not differ
+                     beyond block noise on the audio there is (a longer benchmark text
+                     may settle it). Only useful numbers enter the distances.
   distance           z = (voice mean - reference mean on the same text) / the SD of
                      that difference if only noise differed (chapter-to-chapter SD
                      plus block noise over each side's block count); an area's
@@ -95,6 +97,7 @@ def add_args(p):
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--title", default="Voice benchmark")
     p.add_argument("--no-clips", action="store_true")
+    p.add_argument("--note", type=Path, help="HTML fragment shown on the comparison page under the summary")
 
 
 # ---------------------------------------------------------------- statistics
@@ -184,7 +187,7 @@ def statistics(voices: dict, ref: str, same: str, compare: list[str]) -> dict:
         elif sd_b <= st["ref_ch_sd"]:
             st["verdict"], st["why"] = "not useful", "moves more between the reference's chapters than between voices"
         elif st["p"] >= P_MAX:
-            st["verdict"], st["why"] = "not useful", "voices do not differ beyond block noise"
+            st["verdict"], st["why"] = "unproven", "voices do not differ beyond block noise on this much audio"
         elif sd_b > sd_w:
             st["verdict"], st["why"] = "useful per minute", "one minute of audio tells the voices apart"
         else:
@@ -388,6 +391,8 @@ def run(a) -> int:
     s = srate[ref]
     b.append(f'<tr><td class="l"><a href="voice-{ref}.html">{labels[ref]}</a></td><td colspan="{len(AREAS) + 1}" class="dim">reference</td>'
              f'<td>{s["rate"]:.2f} ({s["lo"]:.2f}-{s["hi"]:.2f}), {s["suspects"]}/{s["tested"]}</td><td>–</td></tr></table>')
+    if a.note:
+        b.append(a.note.read_text(encoding="utf-8"))
     b.append("<p>Gemini on the benchmark text is the yardstick, so its own distance is 0. "
              "The stress check cannot judge homographs that the dictionary allows both ways "
              "(e.g. <i>attacchino</i>): those need an ear or the listening model (C393).</p>")
