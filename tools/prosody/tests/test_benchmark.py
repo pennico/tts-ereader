@@ -1,6 +1,5 @@
 """Voice benchmark: synthetic inputs only (no book text, no real audio)."""
 import json
-import math
 import shutil
 import subprocess
 import sys
