@@ -1,0 +1,22 @@
+# Voice benchmark (benchmark.py, bench_report.py, render_local.py): versions it was run with (2026-12-23).
+# Install into a venv of its own, CPU wheels:
+#   pip install -r requirements-bench.txt --extra-index-url https://download.pytorch.org/whl/cpu
+# The letter alignment (check.py measure) runs in the prosody venv (README "Setup").
+numpy==2.4.6
+scipy==1.17.1
+soundfile==0.14.0
+matplotlib==3.11.2
+librosa==0.11.0
+onnxruntime==1.32.0          # DNSMOS
+torch==2.16.0                # UTMOS22, Distill-MOS, Pocket TTS
+torchaudio==2.11.1
+distillmos==0.9.1            # MIT; weights inside the wheel (distill_mos_v7.pt, sha256 b18b3ac6...)
+pytest==9.2.0
+# local engines for render_local.py (only to render comparison voices)
+kokoro-onnx==0.6.1           # MIT; Kokoro-82M weights Apache-2.0; espeak-ng via phonemizer (GPL-3.0)
+pocket-tts==4.0.1            # MIT; weights CC-BY-4.0
+tokenizers<1                 # pocket-tts 4.0.1 breaks with tokenizers 1.0 (upstream issue #477)
+# NOT installed by this file: openSMILE (opensmile==2.6.0) is under audEERING's research licence
+# (private, non-commercial use only). Install it yourself if that fits your use:
+#   pip install opensmile==2.6.0
+# Without it, benchmark.py leaves the e.* (eGeMAPS) numbers out.
