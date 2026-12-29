@@ -26,6 +26,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import pins
 from stress import VOWELS, espeak_stress, expected, plain
 
 SR = 16000
@@ -87,7 +88,9 @@ class Aligner:
         self.dev = "mps" if torch.backends.mps.is_available() else "cpu"
         if self.dev == "cpu" and os.environ.get("PROSODY_THREADS"):
             torch.set_num_threads(int(os.environ["PROSODY_THREADS"]))
-        self.model = bundle.get_model(with_star=False).to(self.dev).eval()
+        # pinned checkpoint, verified before loading, unpickled without code (pins.py)
+        ckpt = pins.mms_fa_checkpoint()
+        self.model = bundle.get_model(with_star=False, dl_kwargs=pins.mms_fa_dl_kwargs(ckpt)).to(self.dev).eval()
         self.tokenizer = bundle.get_tokenizer()
         self.aligner = bundle.get_aligner()
 
@@ -176,7 +179,9 @@ def syllable_features(word: str, letters, t_line: float, next_start: float | Non
 
 def whisper_words(audio_path: Path, model: str) -> list[dict]:
     """Word timings from Whisper large-v3-turbo: mlx-whisper on a Mac,
-    faster-whisper (CPU, int8) elsewhere, e.g. on the server (C406)."""
+    faster-whisper (CPU, int8) elsewhere, e.g. on the server, at the
+    pinned revision from a verified local folder (pins.py)."""
+    os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"  # before huggingface_hub is imported
     try:
         import mlx_whisper
     except ImportError:
@@ -192,9 +197,10 @@ def whisper_words(audio_path: Path, model: str) -> list[dict]:
                 out.append({"w": w["word"].strip(), "t0": round(w["start"], 2),
                             "t1": round(w["end"], 2)})
         return out
+    if model in ("auto", "large-v3-turbo", "turbo"):
+        # the pinned revision from a verified local folder, offline (pins.py)
+        model = str(pins.whisper_model_dir())
     from faster_whisper import WhisperModel
-    if model == "auto":
-        model = "large-v3-turbo"
     threads = int(os.environ.get("PROSODY_THREADS") or 0)
     wm = WhisperModel(model, device="cpu", compute_type="int8", cpu_threads=threads)
     segs, _info = wm.transcribe(str(audio_path), language="it", word_timestamps=True,

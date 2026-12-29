@@ -1,0 +1,11 @@
+# Prosody check, server venv (CPU): the direct dependencies. requirements-server.lock pins them and everything
+# they pull in, with hashes (README, "Setup (server)"). A refresh installs these into a fresh venv:
+#   VENV/bin/pip install -r requirements-server.in --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple
+# (torch and torchaudio must be the "+cpu" builds; make_lock.py refuses a CUDA build).
+torch
+torchaudio
+faster-whisper
+praat-parselmouth
+matplotlib
+scipy
+numpy
