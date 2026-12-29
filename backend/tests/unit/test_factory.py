@@ -65,3 +65,13 @@ def test_fallback_chain_default_order(registry):
     factory.register(_StubEngine("gemini"))
     chain = factory.fallback_chain(None)
     assert [e.name for e in chain] == ["gemini", "edge"]
+
+
+def test_mistral_registered_but_unavailable_without_key(monkeypatch):
+    # Mistral is asked for by name; without MISTRAL_API_KEY it never joins a fallback chain.
+    monkeypatch.delenv("MISTRAL_API_KEY", raising=False)
+    engine = factory.get_engine("mistral")
+    assert engine.name == "mistral"
+    assert not engine.is_available()
+    assert "mistral" not in [e.name for e in factory.fallback_chain(None)]
+    assert factory._FALLBACK_ORDER == ["gemini", "edge"]

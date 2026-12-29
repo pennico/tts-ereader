@@ -42,6 +42,28 @@ class EngineError(Exception):
     """Raised when an engine fails or is misconfigured (drives AC-506 fallback)."""
 
 
+class EngineQuotaError(EngineError):
+    """A quota or budget refusal that a later run can resume from (cached
+    work is kept): a provider's quota, or a spending cap the caller set.
+    Readers turn it into their resumable exit 75."""
+
+
+class EngineCreditsError(EngineQuotaError):
+    """The provider refused because prepaid credits are used up (HTTP
+    402): resumable, but only after a top-up (exit 76)."""
+
+
+class ContentBlocked(EngineError):
+    """The provider's content filter refused this text (Mistral's
+    `403 guardrail_violation`). A block of the text, not of the account:
+    the caller splits the text or reads it with another engine."""
+
+    def __init__(self, message: str, text: str = "", body: str = ""):
+        super().__init__(message)
+        self.text = text
+        self.body = body
+
+
 class TTSEngine(ABC):
     """A pluggable TTS engine adapter."""
 

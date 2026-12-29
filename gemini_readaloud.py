@@ -113,6 +113,7 @@ from shared.audio_clean import THRESH_QUIET, clean_pcm, match_level  # noqa: E40
 from shared.claude_cli import ClaudeCLIClient, is_claude_model  # noqa: E402
 from shared.pronunciation import HINTS_FILE, apply_hints, load_hints  # noqa: E402
 from shared.quota_ledger import add_entry, day_totals  # noqa: E402
+from shared.segment_cache import is_cached, segment_path  # noqa: E402
 from shared.take_polish import polish as polish_takes  # noqa: E402
 from shared.take_polish import same_take  # noqa: E402
 from shared.text_preparation import (  # noqa: E402
@@ -472,9 +473,8 @@ async def synth_line(eng, voice, text, cache_dir, pace, max_retries=5):
     piece, and stitched back into one cached segment (the pieces are
     cached too, so re-runs resume).
     """
-    key = hashlib.sha1(f"{eng.model}|{voice}|{text}".encode()).hexdigest()[:16]
-    seg = cache_dir / f"{voice}-{key}.wav"
-    if seg.exists() and seg.stat().st_size > 1000:
+    seg = segment_path(cache_dir, eng.model, voice, text)
+    if is_cached(seg):
         return seg
     try:
         res = await _request_with_quota_retries(
@@ -702,8 +702,7 @@ def _batch_key(eng, batch):
 
 def _per_line_seg(cache_dir, eng, voice, text):
     """The per-line cache path for one line (same key synth_line uses)."""
-    key = hashlib.sha1(f"{eng.model}|{voice}|{text}".encode()).hexdigest()[:16]
-    return cache_dir / f"{voice}-{key}.wav"
+    return segment_path(cache_dir, eng.model, voice, text)
 
 
 def _split_batch_by_voices(batch):

@@ -9,7 +9,8 @@ Command-line tools that turn an EPUB into a **read-along EPUB 3**: the book
 text plus narration audio, with Media Overlays (SMIL) so a compatible reader
 highlights each line as it is spoken. Text is first prepared by an LLM
 (cleaned, repunctuated for speech, dialogue tagged with speakers), then
-synthesized with Gemini TTS or the free Microsoft edge-tts voices.
+synthesized with Gemini TTS, Mistral Voxtral TTS (English books) or the free
+Microsoft edge-tts voices.
 
 ## Status
 
@@ -25,7 +26,8 @@ The app code, Docker image and docs are kept for a possible revival; see
 
 | Tool | What it does |
 |---|---|
-| `book-daily.sh` | Daily growing-book job: next unread chapter(s) via `gemini_readaloud.py`, appended to one EPUB (active) |
+| `book-daily.sh` | Daily growing-book job: next unread chapter(s) via `gemini_readaloud.py` (or `book_readalong.py` with `ENGINE=mistral`), appended to one EPUB (active) |
+| `book_readalong.py` | English read-along with Mistral Voxtral TTS: overlays in the book's own EPUB, character caps, guardrail fallback |
 | `gemini_readaloud.py` | Read-along EPUB with Gemini TTS; quota-aware, resumable across days |
 | `epub_readaloud.py` | Read-along EPUB with edge-tts (free voices), built from the prepared text |
 | `epub_fixedlayout.py` | Fixed-layout variant, the only read-along route Apple Books plays |
@@ -52,7 +54,7 @@ Keys live only in `.env` (gitignored, never commit it):
 | Key | Needed for |
 |---|---|
 | `GEMINI_API_KEY` | `gemini_readaloud.py` and `book-daily.sh` (Gemini TTS) |
-| `MISTRAL_API_KEY` | LLM text preparation (all generators) and `poc_reader.py` |
+| `MISTRAL_API_KEY` | Mistral TTS (`book_readalong.py`, `ENGINE=mistral`), LLM text preparation with a Mistral model, and `poc_reader.py` |
 
 edge-tts synthesis needs no key. Never commit real books: put your own EPUBs
 under `out/` (gitignored), for example `out/archive/`.
@@ -124,6 +126,66 @@ owner adds a cron line like this one on the host that holds the `.env`:
 
 Background on the request budget, the 400-char method and the loyal mode:
 [docs/REQUEST_EFFICIENCY.md](docs/REQUEST_EFFICIENCY.md).
+
+### English books read by Mistral (`ENGINE=mistral`)
+
+With `ENGINE=mistral` the job runs `book_readalong.py` instead: Mistral
+Voxtral TTS (`voxtral-mini-tts-3-1`, voice `howard`) reads the book, and the
+read-along is built **inside the book's own EPUB** (Media Overlays added to
+its XHTML, one MP3 and one SMIL a chapter; only complete chapters are
+narrated). The steps per chapter:
+
+1. **Text.** The paragraphs of the chapter's XHTML (`text/plain/`); an LLM
+   lists the few places to write out for speech (numbers, symbols,
+   abbreviations), applied as exact edits (`text/prepared/`, each paragraph
+   keeps its `plain` text for the highlighting). No respellings: names can
+   get IPA `phoneme_hints` from a file (`--phoneme-hints`, `word<TAB>IPA`).
+2. **Audio.** One request a paragraph (longer ones split at sentences under
+   the 4096-token context). Takes are cached as
+   `cache/<model>/<voice>-<sha1(model|voice|text)[:16]>.wav`, so a rerun or an
+   earlier reading of the same text costs nothing. Short texts that come back
+   far too long (babble) are retaken.
+3. **Guardrail.** Mistral's content guardrail blocks some texts outright. A
+   blocked paragraph is read sentence by sentence; a sentence still blocked is
+   read by the fallback voice (Gemini `Rami`, `--fallback none` leaves it
+   out). Blocked texts are remembered (`guardrail.jsonl`) and never sent
+   again.
+4. **Caps.** Every billed character goes into the quota ledger right after
+   each take (a killed run still counts what it bought). A night reads at
+   most `DAILY_CHARS`, and never past what is left of `MONTHLY_CHARS` this
+   calendar month, counted over every Voxtral model (the caps are the
+   account's); the engine stops before a request would cross the cap
+   (exit 75, resumed the next night). A retake the cap cannot pay for is
+   not made: the take already bought is kept. A ledger that cannot be read
+   stops the night, and only one Mistral night runs at a time (a lock next
+   to the ledger).
+
+Takes are stored as Mistral sends them; the builder trims each take's ends
+when it stitches a chapter. A sentence neither voice will read is left out
+(`left-out.jsonl`): its text stays in the page without audio.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `ENGINE` | `gemini` | `mistral` switches to `book_readalong.py` (needs `EPUB` and `LAST_CH`) |
+| `TTS_VOICE` / `TTS_MODEL` | `howard` / `voxtral-mini-tts-3-1` | Mistral voice and model |
+| `DAILY_CHARS` | `100000` | Billed characters a night |
+| `MONTHLY_CHARS` | `2058000` | Billed characters a calendar month |
+| `MIN_USEFUL_CHARS` | `5000` | Do not start a night with fewer characters left |
+| `FALLBACK_VOICE` | `Rami` | Gemini voice for sentences the guardrail blocks |
+| `WORK_DIR` | `out/readings/$BOOK/mistral-$TTS_VOICE/work` | Text, cache and logs |
+
+```bash
+# What would run
+DRY_RUN=1 ENGINE=mistral FIRST_CH=5 LAST_CH=40 bash book-daily.sh out/archive/mybook.epub
+# The chapters and their spine indices
+.venv/bin/python book_readalong.py list-chapters --epub out/archive/mybook.epub
+# Everything read so far, from the cache only (never buys)
+.venv/bin/python book_readalong.py read --work out/readings/mybook/mistral-howard/work --cache-only
+```
+
+Exit codes of the night: `0` (chapters read, cap reached, or book complete),
+`2` configuration error, `76` the Mistral account has no credits left,
+anything else a real failure.
 
 ## Generators
 

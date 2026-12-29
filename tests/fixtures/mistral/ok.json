@@ -1,0 +1,10 @@
+{
+  "source": "modeled on the Mao reading's 200 replies: JSON with base64 audio_data and the billed-characters header; the test fills in synthetic audio",
+  "status": 200,
+  "headers": {
+    "x-ratelimit-input-characters-query-cost": "34"
+  },
+  "body": {
+    "audio_data": "SYNTHETIC"
+  }
+}

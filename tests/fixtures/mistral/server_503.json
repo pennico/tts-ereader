@@ -1,0 +1,12 @@
+{
+  "source": "modeled on Mistral's error JSON shape {object, message, type, param, code}; not recorded (the Mao reading had none)",
+  "status": 503,
+  "headers": {},
+  "body": {
+    "object": "error",
+    "message": "Service unavailable",
+    "type": "service_unavailable",
+    "param": null,
+    "code": null
+  }
+}
