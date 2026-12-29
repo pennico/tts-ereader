@@ -29,3 +29,16 @@ acknowledgement, and fixes are released as soon as practical.
   internet without a reverse proxy that adds it.
 - No automation acts on issues or pull requests: the self-hosted agent
   scheduler that used to (`dispatcher/`) was retired on 2026-11-22.
+
+## Accepted advisories
+
+The dependency audit (`.github/workflows/audit.yml`) fails on any known
+advisory in a locked version, except the ids listed in its `ACCEPTED`.
+
+- **CVE-2026-137940** (GHSA-rr9w-vmjp-9cg9), pillow 13.0.0 in
+  `tools/prosody/requirements-server.lock`: integer division or modulo of
+  INT32_MIN by -1 in `PIL.ImageMath` can raise a hardware exception. No
+  fixed pillow release exists yet. Pillow is only there because matplotlib
+  needs it; nothing in this repository imports PIL or uses ImageMath, and
+  the prosody check only draws its own plots. Remove the id from `ACCEPTED`
+  and refresh the lock once a fixed pillow is released.

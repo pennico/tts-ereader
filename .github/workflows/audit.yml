@@ -4,7 +4,7 @@ name: Dependency audit
 # (PyPI, OSV). Dependabot reads no .lock names, so this job is what tells about a known vulnerability in a pinned
 # version: on every push and pull request, and weekly, since new advisories appear without a commit. It fails on any
 # finding. An accepted advisory goes into ACCEPTED below
-# (its id) with the reason in SECURITY.md; none today.
+# (its id) with the reason in SECURITY.md ("Accepted advisories").
 
 on:
   push:
@@ -21,7 +21,7 @@ jobs:
   pip-audit:
     runs-on: ubuntu-latest
     env:
-      ACCEPTED: ""   # space-separated advisory ids (PYSEC-…, GHSA-…, CVE-…), each recorded in SECURITY.md
+      ACCEPTED: "CVE-2026-137940"   # space-separated advisory ids (PYSEC-…, GHSA-…, CVE-…), each recorded in SECURITY.md
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -35,7 +35,10 @@ jobs:
         run: |
           ignore=()
           for id in $ACCEPTED; do ignore+=(--ignore-vuln "$id"); done
-          # Two runs: requirements.lock has exact pins without hashes, and pip-audit refuses to mix it with a hashed
-          # file in one run.
+          # One run per lock: requirements.lock has exact pins without hashes, and pip-audit refuses to mix it with a
+          # hashed file in one run.
           pip-audit -r requirements.lock --no-deps --disable-pip --progress-spinner off "${ignore[@]}"
           pip-audit -r requirements-audit.lock --no-deps --disable-pip --progress-spinner off "${ignore[@]}"
+          # The prosody check's server lock uses OSV, not the default PyPI service: PyPI does not know the "+cpu"
+          # torch and torchaudio builds and skips them unaudited, OSV checks them by name and version.
+          pip-audit -s osv -r tools/prosody/requirements-server.lock --no-deps --disable-pip --progress-spinner off "${ignore[@]}"
