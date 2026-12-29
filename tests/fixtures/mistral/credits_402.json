@@ -1,0 +1,12 @@
+{
+  "source": "modeled on Mistral's error JSON shape {object, message, type, param, code}; not recorded (the Mao reading had none)",
+  "status": 402,
+  "headers": {},
+  "body": {
+    "object": "error",
+    "message": "Payment required: insufficient credits",
+    "type": "payment_required",
+    "param": null,
+    "code": null
+  }
+}

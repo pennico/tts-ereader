@@ -728,3 +728,38 @@ async def test_apply_request_budget_caps_at_the_planned_run_budget():
     with pytest.raises(gr.QuotaExhausted, match="budget reached"):
         await eng.synthesize_multi([("Rami", "d")])
     assert eng.calls == 2  # nothing was spent past the cap
+
+
+def test_ledger_put_entry_keeps_one_entry_per_run(tmp_path):
+    ledger = tmp_path / "quota_ledger.json"
+    quota_ledger.put_entry(ledger, model="voxtral-mini-tts-3-1", run_id="r1", requests=1, tokens=0, chars=40,
+                           date="2026-12-01")
+    quota_ledger.put_entry(ledger, model="voxtral-mini-tts-3-1", run_id="r1", requests=3, tokens=0, chars=120,
+                           date="2026-12-02")
+    quota_ledger.put_entry(ledger, model="gemini-3.8-flash-tts", run_id="r1", requests=1, tokens=9)
+    runs = quota_ledger._load(ledger)["runs"]
+    assert len(runs) == 2
+    assert runs[0] == {"date": "2026-12-01", "model": "voxtral-mini-tts-3-1", "run_id": "r1", "requests": 3,
+                       "tokens": 0, "chars": 120}   # replaced in place, first date kept
+
+
+def test_char_totals_by_prefix_and_month(tmp_path):
+    ledger = tmp_path / "quota_ledger.json"
+    for model, day, chars in [("voxtral-mini-tts-3-1", "2026-12-05", 100), ("voxtral-mini-tts-4", "2026-12-20", 50),
+                              ("voxtral-mini-tts-3-1", "2026-11-30", 999), ("gemini-3.8-flash-tts", "2026-12-05", 7)]:
+        quota_ledger.add_entry(ledger, model=model, run_id=day, requests=1, tokens=0, chars=chars, date=day)
+    assert quota_ledger.char_totals(ledger, model_prefix="voxtral", month="2026-12")["chars"] == 150
+    assert quota_ledger.char_totals(ledger, model="voxtral-mini-tts-3-1", month="2026-12")["chars"] == 100
+    assert quota_ledger.char_totals(ledger, model_prefix="voxtral", date="2026-11-30")["chars"] == 999
+
+
+def test_corrupt_ledger_is_kept_aside_and_caps_refuse_it(tmp_path):
+    ledger = tmp_path / "quota_ledger.json"
+    ledger.write_text("{not json")
+    with pytest.raises(quota_ledger.LedgerError):
+        quota_ledger.char_totals(ledger, month="2026-12")
+    quota_ledger.add_entry(ledger, model="m", run_id="r", requests=1, tokens=2)
+    aside = list(tmp_path.glob("quota_ledger.json.corrupt-*"))
+    assert len(aside) == 1 and aside[0].read_text() == "{not json"
+    assert quota_ledger.char_totals(ledger)["requests"] == 1
+    assert not list(tmp_path.glob("*.tmp"))

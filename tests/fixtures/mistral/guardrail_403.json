@@ -1,0 +1,34 @@
+{
+  "source": "recorded: the Mao reading, 2026-12-28, events.jsonl; no book text",
+  "status": 403,
+  "headers": {},
+  "body": {
+    "object": "error",
+    "message": "Request blocked by guardrail policy",
+    "type": "guardrail_violation",
+    "param": null,
+    "code": "1920",
+    "raw_status_code": 403,
+    "guardrails": [
+      {
+        "moderation_llm_v2": {
+          "action": "block",
+          "categories": {
+            "sexual": {
+              "violated": false
+            },
+            "hate_and_discrimination": {
+              "violated": true
+            },
+            "selfharm": {
+              "violated": false
+            },
+            "jailbreaking": {
+              "violated": false
+            }
+          }
+        }
+      }
+    ]
+  }
+}

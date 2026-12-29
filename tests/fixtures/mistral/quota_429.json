@@ -1,0 +1,12 @@
+{
+  "source": "modeled on Mistral's error JSON shape {object, message, type, param, code}; not recorded (the Mao reading had none)",
+  "status": 429,
+  "headers": {},
+  "body": {
+    "object": "error",
+    "message": "You have exceeded your monthly quota",
+    "type": "quota_exceeded",
+    "param": null,
+    "code": null
+  }
+}

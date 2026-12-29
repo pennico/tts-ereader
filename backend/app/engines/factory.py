@@ -49,9 +49,12 @@ def _default_registry() -> None:
         return
     from app.engines.edge_tts import EdgeTTSEngine
     from app.engines.gemini import GeminiTTSEngine
+    from app.engines.mistral import MistralTTSEngine
 
     register(GeminiTTSEngine())
     register(EdgeTTSEngine())
+    # Mistral reads the English books; it is asked for by name and is not in the fallback order.
+    register(MistralTTSEngine())
 
 
 _default_registry()
