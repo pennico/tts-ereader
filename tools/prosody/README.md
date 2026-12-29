@@ -23,8 +23,8 @@ the real errors; only those are re-read.
    pitch (semitones re 100 Hz) and loudest intensity (dB). Words missing from
    the lexicon get their stress from a written final accent (certain) or from
    espeak-ng on rule-based syllables (less reliable; the report names the
-   source). With `--whisper` it also transcribes the chapter (mlx-whisper,
-   large-v3-turbo), and it measures pitch, loudness and speed 3 s either side of
+   source). With `--whisper` it also transcribes the chapter (Whisper
+   large-v3-turbo: mlx-whisper on a Mac, faster-whisper on CPU), and it measures pitch, loudness and speed 3 s either side of
    every line break.
 3. `report.py` applies the rules and writes `report.html` (clips + pictures)
    and `confirm.md` (one checkbox per suspect).
@@ -86,8 +86,73 @@ request, ordinary line breaks already vary a lot, so L is the more useful one.
     uv pip install --python .venv/bin/python torch torchaudio praat-parselmouth mlx-whisper matplotlib numpy soundfile pytest
     .venv/bin/python -m pytest -q tests
 
-The first run downloads the MMS_FA model (1.2 GB, torch hub cache) and the
-Whisper model (about 1.6 GB, Hugging Face cache).
+The first run downloads the MMS_FA model (1.2 GB, torch hub cache; pinned, see
+"Pinned models") and the Whisper model (about 1.6 GB, Hugging Face cache). An
+earlier MMS_FA download named `model.pt` in torch hub's `checkpoints` folder is
+no longer used and can be deleted. On the Mac, mlx-whisper's model is not
+pinned.
+
+## Setup (server)
+
+Debian bookworm with its `python3` (3.11) and `python3-venv`, `espeak-ng` and
+`ffmpeg` on `PATH`. The venv lives outside the repository (`VENV` below is a
+folder of your choice, e.g. under a toolchain folder):
+
+    python3 -m venv VENV
+    VENV/bin/pip install --require-hashes -r tools/prosody/requirements-server.lock
+    VENV/bin/python -m pytest -q tools/prosody/tests   # needs pytest: install it into a copy, not into VENV
+
+`requirements-server.lock` holds the exact versions the server venv runs (torch
+and torchaudio CPU wheels from the PyTorch CPU index, the rest from PyPI), each
+with the sha256 of every wheel pip may pick for CPython 3.11 on Linux x86_64;
+pip refuses any other file. Keep `VENV` to what the lock installs: the lock is
+the record of what runs.
+
+To move to newer versions, build a fresh venv from the direct dependencies in
+`requirements-server.in` (the command is in that file: CPU wheels), check it,
+then write the lock from it (outside the repository, as before):
+
+    NEWVENV/bin/pip freeze --all > FREEZE.txt
+    NEWVENV/bin/python -I tools/prosody/make_lock.py FREEZE.txt --out tools/prosody/requirements-server.lock
+
+`make_lock.py` refuses a CUDA build of torch. Do not add pytest to `NEWVENV`
+before locking it: everything `pip freeze --all` lists goes into the lock.
+
+## Pinned models
+
+| model | from | pin |
+|---|---|---|
+| MMS_FA aligner (torchaudio) | `dl.fbaipublicfiles.com/mms/torchaudio/ctc_alignment_mling_uroman/model.pt`, CC-BY-NC 4.0 | sha256 `20ef12963ab4924bef49ac4fc7f58ad5da2ee43b2c11bc8c853c9b90ecdbc680`, 1,262,047,414 bytes |
+| Whisper large-v3-turbo (faster-whisper, server) | Hugging Face `mobiuslabsgmbh/faster-whisper-large-v3-turbo`, MIT | revision `0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf`; `model.bin` sha256 `e76620f83d5f5b69efd3d87e3dc180c1bd21df9fbebacfd4335e5e1efcc018da`, the small files by git blob id |
+
+The constants are in `pins.py`, which also says where each hash came from
+(MMS_FA: a download on 2026-12-29 whose size and S3 ETag matched the server's;
+Meta publishes no hash). Neither model is part of this repository (the MMS_FA
+licence is non-commercial); the first run fetches them:
+
+- MMS_FA into torch hub's `checkpoints` folder (`TORCH_HOME`), as
+  `mms-fa-<first 12 hash digits>.pt`;
+- Whisper into the Hugging Face cache (`HF_HUB_CACHE`, else `HF_HOME/hub`,
+  else `~/.cache/huggingface/hub`), at the pinned revision.
+
+Every run checks the files before loading them and refuses one with another
+hash (delete it to fetch the pinned file again). The aligner checkpoint is
+unpickled with `weights_only=True`, so even a file that got past the check
+cannot run code. Once the Whisper files are in the cache, `check.py` sets
+`HF_HUB_OFFLINE=1` itself and loads the snapshot folder directly;
+`HF_HUB_DISABLE_TELEMETRY=1` is always set.
+
+**Unattended runs (a nightly runner):** fetch both models once by hand (one
+`check.py measure ... --whisper` run, with `TORCH_HOME` and `HF_HOME` pointing at
+cache folders the runner keeps), then set in the runner's check step
+
+    export HF_HUB_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1
+
+so a missing model (Whisper or MMS_FA) stops the check with a clear error
+instead of being fetched during the night. The cache folders should be writable
+by the check's user only: the files are hashed and then opened again by path, so
+a writer could swap one in between (`weights_only` still keeps code from running). A new pin is a deliberate change: edit `pins.py` and the table
+above together.
 
 ## Use
 
@@ -172,7 +237,8 @@ Distill-MOS ships its weights in the wheel. Kokoro needs `kokoro-v1.0.onnx`
 (`beb0d184…f0df3a`) and `voices-v1.0.bin` (`bca610b8…fbf7d`) from
 kokoro-onnx's release model-files-v1.1; Pocket TTS downloads its Italian
 weights from Hugging Face (set `HF_HOME`). The letter alignment uses the
-prosody venv above (MMS_FA, 1.2 GB in the torch hub cache, `TORCH_HOME`).
+prosody venv above (MMS_FA, 1.2 GB in the torch hub cache, `TORCH_HOME`;
+pinned, see "Pinned models").
 
 **openSMILE licence:** the `opensmile` package (code and bundled binary) is
 under audEERING's research licence: personal, non-commercial use only, and
