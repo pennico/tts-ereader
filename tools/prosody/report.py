@@ -431,7 +431,7 @@ def main(argv=None) -> int:
     ap.add_argument("--no-lines", action="store_true",
                     help="skip the whole-line (L) check, which re-reads the audio")
     ap.add_argument("--json", type=Path, default=None,
-                    help="also write the suspects as JSON (for the nightly polish, C406)")
+                    help="also write the suspects as JSON (for the nightly polish)")
     a = ap.parse_args(argv)
     a.out.mkdir(parents=True, exist_ok=True)
     (a.out / "media").mkdir(exist_ok=True)

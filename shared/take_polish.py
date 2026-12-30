@@ -1,4 +1,4 @@
-"""Polish applied when a chapter is stitched (C405, owner 2026-12-08/09).
+"""Polish applied when a chapter is stitched.
 
 Works on the cached takes as they are (no new requests, the cache is
 never changed), so a finished chapter can be rebuilt with it at no cost:

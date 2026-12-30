@@ -446,7 +446,7 @@ async def test_gemini_synthesize_multi_one_voice_is_a_plain_request():
 
 @pytest.mark.asyncio
 async def test_gemini_synthesize_multi_one_voice_uses_separators():
-    # Review C221: lines of one paragraph are joined into one passage,
+    # Lines of one paragraph are joined into one passage,
     # a paragraph break only where the text has one.
     pcm = b"\x00\x00" * 2400
     client = _FakeClient(_FakeResponse(payload=_gemini_payload(pcm)))

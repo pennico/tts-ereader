@@ -208,8 +208,8 @@ def prepared_chapter_text(client, args, idx, ch_dir, text):
         print("  reusing prepared text from previous run", flush=True)
         return prepared_file.read_text()
     chunks = chunk_text(text, max_chars=args.max_chars)
-    # The prompt names this book and uses its language (review C221: it
-    # named another book and always assumed Italian).
+    # The prompt names this book and uses its language (it used to name
+    # another book and always assume Italian).
     book = source_metadata(args.epub)
     language = source_language(args.epub) or detect_language(text)
     prepared_parts = []
@@ -269,7 +269,7 @@ def boundary_gaps(segments, base_gap_ms):
 
 
 def request_gaps(seg_files, segments, para_ends, base_gap_ms):
-    """Silence (ms) after each line in prepared mode (review C221).
+    """Silence (ms) after each line in prepared mode.
 
     Lines cut from one Gemini take get no added gap: the take already
     holds the pause the model spoke there. Between separate takes the
@@ -395,8 +395,8 @@ async def _request_with_quota_retries(request, max_retries=5):
 def _transient_code(exc):
     """The HTTP status of an error worth retrying (per-minute 429, or a
     500/502/503/504 from the API), "network" for a request that never
-    got an answer (timeout, connection reset: review C221, one blip used
-    to end the night's run), else None."""
+    got an answer (timeout, connection reset: one blip used to end the
+    night's run), else None."""
     m = re.search(r"Gemini API error (\d{3})", str(exc))
     if m and m.group(1) in ("500", "502", "503", "504"):
         return m.group(1)
@@ -430,7 +430,7 @@ def _apply_request_budget(eng, cap):
 
 
 def _apply_pronunciation(eng, hints):
-    """Respell hinted words in every request the engine sends (C404).
+    """Respell hinted words in every request the engine sends.
 
     Only the text sent to Gemini changes: cache keys, the EPUB text and
     the SMIL highlighting stay on the original text, so lines already
@@ -644,7 +644,7 @@ def split_batch_pcm(pcm, width, rate, char_weights):
 
 def split_batch_best_effort(pcm, width, rate, char_weights):
     """Split a batch take into one chunk per line when split_batch_pcm
-    finds no confident split (review C221).
+    finds no confident split.
 
     Each boundary goes to the nearest silence gap within tolerance of
     its text-proportional position, or to the quietest 10 ms window there.
@@ -743,7 +743,7 @@ async def synth_batch(eng, batch, cache_dir, pace, max_retries=5,
         seps = None
         if para_ends is not None:
             # Lines of one paragraph are read as one passage; a new
-            # paragraph only after a real paragraph end (review C221).
+            # paragraph only after a real paragraph end.
             seps = ["\n\n" if para_ends[first + i] else " "
                     for i in range(len(sub) - 1)]
         seg_files.extend(await _synth_subbatch(eng, sub, cache_dir, pace,
@@ -779,7 +779,7 @@ async def _synth_subbatch(eng, sub, cache_dir, pace, max_retries=5,
     except EngineError as e:
         if not _is_content_filter(e):
             raise
-        # Halve, don't go line by line (review C221): a blocked 3-line
+        # Halve, don't go line by line: a blocked 3-line
         # batch cost 3 more requests, its halves cost 2, and each half
         # is cached as a batch of its own (a blocked half halves again;
         # a single line falls to synth_line's sentence split).
@@ -964,7 +964,7 @@ def pack_batches_snapped(segments, n, max_chars, para_ends=None):
     """Like pack_batches_by_count (at most n batches around total/n
     characters, hard max_chars cap), but each batch end moves to a
     paragraph or sentence end when one lies within 40% of a batch
-    length of the ideal cut (review C221: every request starts a fresh
+    length of the ideal cut (every request starts a fresh
     intonation, so a cut mid-paragraph or mid-sentence is heard)."""
     if n <= 0 or not segments:
         return []
@@ -1212,7 +1212,7 @@ def chapter_audio(args, segments, seg_files, para_ends):
         gaps = request_gaps(seg_files, segments, para_ends, args.gap_ms)
     if getattr(args, "no_polish", False):
         return stitch(seg_files, gaps)
-    # Softened joins and re-timed outlier takes (C405): applied to copies
+    # Softened joins and re-timed outlier takes: applied to copies
     # at stitch time, the cache keeps the takes as bought.
     files, _summary, tmp = polish_takes(
         seg_files, [seg[2] for seg in segments[:len(seg_files)]])
@@ -1471,7 +1471,7 @@ def main():
                              "stops the run (exit 75, nothing bought)")
     parser.add_argument("--no-polish", action="store_true",
                         help="Stitch the cached takes as they are (no join "
-                             "softening or speed correction, C405)")
+                             "softening or speed correction)")
     parser.add_argument("--growing", action="store_true",
                         help="Package the output EPUB from every "
                              "completed chapter in the work dir "

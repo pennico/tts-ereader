@@ -75,7 +75,7 @@ def detect_language(text: str) -> str:
     return DEFAULT_LANGUAGE
 
 
-# The book line of each prompt (review C221: the Italian prompt named
+# The book line of each prompt (the Italian prompt used to name
 # "Storia dell'assedio di Lisbona" for every book). Filled from the EPUB's
 # metadata; left out when the caller does not know the book.
 _BOOK_LINES = {  # (with author, without author)
@@ -132,7 +132,7 @@ _PREAMBLE = re.compile(
     r"prepared text|forberedt tekst)\b", re.IGNORECASE)
 
 
-# Drift check (review C221, finding 3): the LLM must keep the author's
+# Drift check: the LLM must keep the author's
 # words. Measured on Saramago (Lucidita, Claude Sonnet, 2 chunks): a
 # faithful preparation keeps ~97% of the source words (the rest are
 # expanded abbreviations and numbers written out), same word count; a
@@ -218,8 +218,8 @@ def llm_prepare(client, model, text, retries=3, language="it", book=None,
 # Speaker labels the LLM writes: an upper-case name (accented letters,
 # Danish ÆØÅ, apostrophes, hyphens, dots and spaces allowed) and a short
 # bracketed gender tag. The tag is matched case-insensitively and any
-# 1-3 character content is accepted (review C221: "PRESIDENTE [M]:" or a
-# hyphenated name fell through as narration and the label was read aloud).
+# 1-3 character content is accepted ("PRESIDENTE [M]:" or a hyphenated
+# name used to fall through as narration, and the label was read aloud).
 _NAME = r"[A-ZÀ-ÖØ-Ý'’.\- ]{2,}"
 _TAG = r"\[([^\]\n]{1,3})\]"
 
@@ -269,7 +269,7 @@ def parse_lines(prepared):
 
 
 # A sentence ends at . ! ? or … , maybe followed by a closing quote
-# (same set as ends_sentence). C230: "…" was missing, so lines with
+# (same set as ends_sentence). "…" was missing once, so lines with
 # Saramago's ellipses stayed one long piece.
 _SENTENCE_SPLIT = re.compile(r"(?<=[.!?…])\s+|(?<=[.!?…][»”\"])\s+")
 
@@ -277,7 +277,7 @@ _SENTENCE_SPLIT = re.compile(r"(?<=[.!?…])\s+|(?<=[.!?…][»”\"])\s+")
 def split_long_narration(lines, max_chars=300):
     """Split long lines at sentence boundaries for finer highlighting.
 
-    Dialogue lines are split too (C230): each piece keeps the line's
+    Dialogue lines are split too: each piece keeps the line's
     speaker and gender, so the voice does not change. A line without a
     sentence boundary stays whole.
     """
@@ -302,8 +302,8 @@ def split_long_narration(lines, max_chars=300):
 def paragraph_ends(prepared, lines):
     """For each line of split_long_narration(parse_lines(prepared)): True
     when it is the last line of its paragraph (blank-line separated block
-    of the prepared text). Review C221: parse_lines drops the blank lines,
-    so every sentence group used to be read as a paragraph of its own.
+    of the prepared text). parse_lines drops the blank lines, so every
+    sentence group used to be read as a paragraph of its own.
 
     Returns None when the per-paragraph parse does not give exactly the
     same lines (a speaker label alone before a blank line): callers then

@@ -1,4 +1,4 @@
-"""Reading rhythm in prepared mode (review C221, findings 5-9): paragraph
+"""Reading rhythm in prepared mode: paragraph
 ends, separators inside a request, pauses between requests, batch ends
 snapped to paragraph/sentence ends, and chapters keep their batches.
 """

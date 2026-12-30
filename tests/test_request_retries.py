@@ -1,4 +1,4 @@
-"""Request handling (review C221, findings 10-11): a batch blocked by the
+"""Request handling: a batch blocked by the
 recitation filter is halved instead of re-bought line by line, and a
 request that got no answer (timeout, reset) is retried, not fatal.
 """

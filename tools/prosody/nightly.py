@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Nightly polish of a read-along that grows night by night (C406, owner
-2026-12-08/09). Runs in the server container around book-daily.sh:
+"""Nightly polish of a read-along that grows night by night. Runs in the
+server container around book-daily.sh:
 
     nightly.py reread   before the night's reading (needs the Gemini key):
                         re-read the lines the last check queued, at most
@@ -46,7 +46,7 @@ ACCENT = {"a": "à", "e": "è", "i": "ì", "o": "ò", "u": "ù"}
 VOWELS = "aeiou"
 SYSTEMATIC_MEAN = -1.0      # same rule as report.SYSTEMATIC
 MIN_READINGS_AFTER = 2      # readings of a hinted word before it is judged
-AUTO_TAG = "# auto C406"
+AUTO_TAG = "# auto"
 
 
 # ------------------------------------------------------------------ helpers
