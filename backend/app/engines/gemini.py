@@ -270,8 +270,8 @@ class GeminiTTSEngine(TTSEngine):
 
         separators (one voice only): the text put before each turn after
         the first, e.g. " " inside a paragraph and "\n\n" between
-        paragraphs (review C221: joining every line as its own paragraph
-        reset the intonation mid-paragraph). Default: "\n\n" everywhere.
+        paragraphs (joining every line as its own paragraph reset the
+        intonation mid-paragraph). Default: "\n\n" everywhere.
         """
         voices: list[str] = []
         for voice, _text in turns:

@@ -1,4 +1,4 @@
-"""Chapter numbering (review C221, finding 1): --list-chapters, --chapter N
+"""Chapter numbering: --list-chapters, --chapter N
 and --all must share one index, in the book's reading order (OPF spine).
 
 Before the fix the list numbered every HTML file while --chapter counted

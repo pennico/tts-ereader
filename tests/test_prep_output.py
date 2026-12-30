@@ -1,5 +1,5 @@
-"""Prepared-text safety (review C221): speaker labels are never spoken
-(finding 4), and a chunk the LLM shortened or rewrote is caught (finding 3).
+"""Prepared-text safety: speaker labels are never spoken, and a chunk the
+LLM shortened or rewrote is caught.
 """
 from __future__ import annotations
 

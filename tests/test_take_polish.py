@@ -1,4 +1,4 @@
-"""Tests for shared/take_polish.py (C405): join softening and speed
+"""Tests for shared/take_polish.py: join softening and speed
 correction at stitch time, on synthetic takes."""
 from __future__ import annotations
 

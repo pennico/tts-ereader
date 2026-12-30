@@ -373,7 +373,7 @@ runs are resumable across days (issue #17):
   same 60-240 s backoff as a per-minute 429 instead of ending the run. Batches already fully cached
   per-line from earlier runs are stitched from the per-line cache
   without a new request. Default 1 = the original per-line box method.
-- **Reading rhythm in prepared mode** (review C221, 2026-11-26):
+- **Reading rhythm in prepared mode** (review of 2026-11-26):
   - single-voice requests join the lines of one paragraph with a space
     and put a paragraph break only after a real paragraph end (a blank
     line in the prepared text after a finished sentence) — before,
@@ -391,7 +391,7 @@ runs are resumable across days (issue #17):
     short and follows silence (and the start click only when silence
     follows it), so a take that ends mid-speech keeps its last word.
   Untested by ear so far: listen to the first chapter built with it.
-- **Pronunciation hints** (C404, 2026-12-08): words Gemini stresses or
+- **Pronunciation hints** (2026-12-08): words Gemini stresses or
   reads wrong can be respelled in the text sent to Gemini only, e.g. the
   stressed vowel as an accent (`procedere<TAB>procèdere`). One hint per
   line in `<work-dir>/pronunciation.tsv` (or `--pronunciation FILE`);

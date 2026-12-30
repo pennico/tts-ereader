@@ -1,5 +1,5 @@
 """Pronunciation hints: respell words in the text sent to the TTS engine
-only (owner request 2026-12-08, task C404).
+only.
 
 Gemini puts the stress of some Italian words on the wrong syllable
 (PRO-cedere for pro-CE-dere) or blurs a word. Writing the stressed vowel

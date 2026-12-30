@@ -65,7 +65,7 @@ def test_fades_present():
 
 
 def test_speech_running_to_the_end_is_not_trimmed():
-    """Review C221: a take that ends mid-speech (no trailing silence)
+    """A take that ends mid-speech (no trailing silence)
     used to lose its last word to the end-burst trim."""
     pcm = _quiet(200) + _tone(1000) + _quiet(30) + _tone(200)
     out = clean_pcm(pcm, 2, RATE)

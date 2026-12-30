@@ -41,8 +41,8 @@ FADE_MS = 5         # click-free edges
 # Only a short loud zone at the very end that follows silence is the end
 # burst (it may be split by short gaps: the lite model's is two bursts);
 # only a short loud run followed by silence is the start click. Anything
-# else loud at an edge is speech and stays (review C221: a take that
-# ended without trailing silence lost its last word to the burst trim).
+# else loud at an edge is speech and stays (a take that ended without
+# trailing silence used to lose its last word to the burst trim).
 BURST_MAX_MS = 250
 BURST_QUIET_MS = 100  # silence the burst zone must follow (speech faded out)
 # Level matching between takes (match_level).

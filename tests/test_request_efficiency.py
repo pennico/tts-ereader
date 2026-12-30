@@ -290,7 +290,7 @@ async def test_synth_batch_reuses_per_line_cache(tmp_path):
 
 @pytest.mark.asyncio
 async def test_synth_batch_unalignable_audio_keeps_the_take(tmp_path):
-    # Batch audio with no usable gaps (review C221): the take is kept and
+    # Batch audio with no usable gaps: the take is kept and
     # cut at estimated boundaries; no line is bought again. The chunks
     # put back together are the take, sample for sample.
     take = _speech_pcm(3.0)

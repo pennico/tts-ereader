@@ -36,7 +36,7 @@ def test_complete_runs_locked_down_cli(monkeypatch):
 
 
 def test_complete_passes_no_secrets_to_the_child(monkeypatch):
-    # Intake review C272: the child reads book text, so it must not
+    # The child reads book text, so it must not
     # inherit the TTS key, a git token or a sync password.
     seen = []
     for name in ("GEMINI_API_KEY", "GH_TOKEN", "RCLONE_CONFIG_NC_PASS",

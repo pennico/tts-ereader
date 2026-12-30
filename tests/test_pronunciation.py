@@ -1,4 +1,4 @@
-"""Pronunciation hints (C404): respell words in the request text only."""
+"""Pronunciation hints: respell words in the request text only."""
 from __future__ import annotations
 
 import types
