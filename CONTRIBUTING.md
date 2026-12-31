@@ -1,8 +1,9 @@
 # Contributing
 
-Thanks for your interest in contributing. The project is dormant (see the
-README): bug fixes and improvements to the read-along generators and
-`book-daily.sh` are welcome; the archived v1 web app only takes small fixes.
+Thanks for your interest in contributing. The command-line tools are
+maintained (see Status in the README): bug fixes and improvements to the
+read-along generators and `book-daily.sh` are welcome; the archived v1 web
+app only takes small fixes.
 
 ## Setup
 

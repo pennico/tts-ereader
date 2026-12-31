@@ -1,6 +1,9 @@
 # Plan: EPUB3 Read-Along Generator (Media Overlays)
 
-Status: planned, not started. Approved approach, pending implementation.
+Status: done; kept as the record of the plan. The generators planned here
+were built in September 2026 (`epub_mo.py`, `epub_readaloud.py`,
+`epub_fixedlayout.py`); today's read-alongs come from `gemini_readaloud.py`
+and `book_readalong.py` (see the README).
 Date of planning: 2026-09-19
 
 ## Goal
@@ -10,14 +13,14 @@ Turn the existing `edge_reader.py` pipeline into an EPUB3 Media Overlays
 listened to in Apple Books on iPhone with synced text highlighting, including
 playback with the phone locked during commutes.
 
-## Reader support (verified 2026-09)
+## Reader support (verified 2026-09; Readest corrected 2026-12)
 
 | Reader | EPUB3 Media Overlays |
 |---|---|
 | Apple Books (iOS/macOS) | Fixed-layout only — primary target (`epub_fixedlayout.py`); ignores overlays in reflowable EPUBs |
 | Thorium Reader (desktop) | Yes — use as validation cross-check |
 | Google Play Books | Yes |
-| Readest | No (feature-request level; standard file will work if added later) |
+| Readest | Yes, since 0.12.1 (August 2026): plays the book's own narration; the reader the finished books are read in |
 | KOReader | No (open feature request) |
 
 Apple Books keeps playing with the screen locked and syncs reading position
