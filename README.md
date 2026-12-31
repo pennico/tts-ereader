@@ -3,7 +3,7 @@
 [![CI](https://github.com/pennico/tts-ereader/actions/workflows/ci.yml/badge.svg)](https://github.com/pennico/tts-ereader/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue.svg)
-![Status: dormant](https://img.shields.io/badge/status-dormant-lightgrey.svg)
+![Status: maintained](https://img.shields.io/badge/status-maintained-green.svg)
 
 Command-line tools that turn an EPUB into a **read-along EPUB 3**: the book
 text plus narration audio, with Media Overlays (SMIL) so a compatible reader
@@ -14,13 +14,16 @@ Microsoft edge-tts voices.
 
 ## Status
 
-**Dormant.** The v1 self-hosted web reader app was decommissioned on
-2026-10-13 (issue #39) and gets no further development; the owner reads the
-generated EPUBs in Readest instead. The one part still in active use is the
-**book-daily** job (below), which reads the next chapter(s) of a book every
-night within the Gemini free-tier quota and grows a single read-along EPUB.
-The app code, Docker image and docs are kept for a possible revival; see
-[docs/ARCHIVED_v1_app.md](docs/ARCHIVED_v1_app.md).
+**Maintained, one book at a time.** The command-line tools and the
+**book-daily** job (below) are in use: in December 2026 they finished an
+Italian read-along with Gemini TTS and an English one with Mistral Voxtral
+TTS. Between books nothing is scheduled; the next book starts the job again.
+The finished EPUBs are read in Readest, which plays EPUB 3 Media Overlays
+since version 0.12.1.
+
+The v1 self-hosted web reader app was decommissioned on 2026-10-13 and gets
+no further development. Its code, Docker image and docs are kept for a
+possible revival; see [docs/ARCHIVED_v1_app.md](docs/ARCHIVED_v1_app.md).
 
 ## What still works
 
@@ -61,8 +64,9 @@ under `out/` (gitignored), for example `out/archive/`.
 
 ## book-daily: the daily growing-book job
 
-`book-daily.sh` reads a book a little every day with the free Gemini TTS
-quota (observed 100 requests/day per model) and keeps **one** growing
+`book-daily.sh` reads a book a little every day within the Gemini TTS
+daily request quota (observed 100 requests/day per model, billing on; see
+[docs/REQUEST_EFFICIENCY.md](docs/REQUEST_EFFICIENCY.md)) and keeps **one** growing
 read-along EPUB for the whole book. Each run:
 
 1. finds the next unread chapter (the highest chapter with finished
@@ -285,8 +289,8 @@ foreign words are possible.
 **Important — Apple Books does not play these files.** Apple Books (iPhone
 and Mac) ignores Media Overlays in reflowable EPUBs; it only plays them in
 fixed-layout books. Use `epub_fixedlayout.py` (below) for the Apple Books
-route, or `epub_readaloud.py` output with Thorium Reader (Mac) or another
-Media Overlays capable reader.
+route, or `epub_readaloud.py` output with Readest, Thorium Reader (Mac) or
+another Media Overlays capable reader.
 
 ### epub_readaloud: simple read-along EPUB (recommended)
 
@@ -476,7 +480,7 @@ python3 gemini_readaloud.py --epub "book.epub" --chapter 3 \
 | Apple Books (iPhone + Mac) | No — opens the book, ignores the overlay | Yes — use `epub_fixedlayout.py` |
 | Thorium Reader (Mac/Win/Linux, free) | Yes — the reference test player | Yes |
 | Kobo Books / Adobe Digital Editions (iOS) | Yes (per current reports) | Yes |
-| Readest | No | No |
+| Readest | Yes, since 0.12.1 (August 2026): plays the book's own narration | Not tested |
 
 Test on the Mac with Thorium Reader (https://www.edrlab.org/software/thorium-reader/):
 open the EPUB, press play — sentences highlight in yellow as Giuseppe reads.

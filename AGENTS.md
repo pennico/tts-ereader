@@ -1,9 +1,12 @@
 # tts-ereader — instructions for coding sessions
 
 AI-powered TTS eReader: LLM text preparation + voice-cast synthesis.
-**Status (2026-10-13, issue #39): dormant.** The v1 web app is
-decommissioned; the only active part is the `book-daily.sh` growing-book
-pipeline. Do not start new app work unless the owner asks for it.
+**Status:** the CLI pipeline is maintained and in use, one book at a
+time: Gemini TTS for Italian books, Mistral Voxtral TTS for English ones
+(`book-daily.sh`, `ENGINE=mistral`); one Italian and one English
+read-along were finished in December 2026. The v1 web app was
+decommissioned on 2026-10-13 and is dormant: do not start new app work
+unless the owner asks for it.
 The unattended agent workflow (dispatcher, roles, `blocker`/`answered`
 issues) was retired on 2026-11-22; work here happens in sessions the owner
 starts.
